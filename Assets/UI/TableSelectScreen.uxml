@@ -1,0 +1,32 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+	<ui:Style src="TableSelectScreen.uss" />
+	<ui:VisualElement name="table-select-screen" class="screen">
+		<ui:VisualElement name="table-select-header" class="header">
+			<ui:VisualElement class="title-stack">
+				<ui:Label class="eyebrow" text="VISUAL PINBALL ENGINE" />
+				<ui:Label class="title" text="Choose a table" />
+			</ui:VisualElement>
+			<ui:Label name="table-count-label" class="table-count" />
+		</ui:VisualElement>
+
+		<ui:VisualElement name="folder-panel" class="folder-panel">
+			<ui:TextField name="table-folder-field" class="folder-field" label="Table folder" />
+			<ui:Button name="browse-button" class="toolbar-button" text="Browse" />
+			<ui:Button name="save-button" class="toolbar-button" text="Save" />
+			<ui:Button name="refresh-button" class="toolbar-button" text="Refresh" />
+		</ui:VisualElement>
+
+		<ui:VisualElement name="table-select-main" class="main">
+			<ui:VisualElement name="table-list-panel" class="table-list-panel">
+				<ui:ListView name="table-list-view" class="table-list" />
+			</ui:VisualElement>
+
+			<ui:VisualElement name="table-detail-panel" class="detail-panel">
+				<ui:Label class="detail-title" text="Selection" />
+				<ui:Label name="status-label" class="status-label" />
+				<ui:Button name="play-button" class="play-button" text="Select table" />
+				<ui:Label name="config-path-label" class="config-path-label" />
+			</ui:VisualElement>
+		</ui:VisualElement>
+	</ui:VisualElement>
+</ui:UXML>
