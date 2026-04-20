@@ -23,6 +23,7 @@ namespace VisualPinball.Engine.Player
 		private const int RowHeight = 74;
 
 		[SerializeField] private UnityEvent<string> tableSelected;
+		[SerializeField] private Transform tableParent;
 
 		private readonly List<TableFileInfo> _tables = new();
 		private UIDocument _document;
@@ -39,6 +40,8 @@ namespace VisualPinball.Engine.Player
 		private CancellationTokenSource _refreshTokenSource;
 		private int _refreshRequestId;
 		private TableFileInfo _selectedTable;
+		private bool _isLoadingTable;
+		private GameObject _loadedTable;
 
 		public string SelectedTablePath => _selectedTable?.Path;
 
@@ -301,6 +304,15 @@ namespace VisualPinball.Engine.Player
 
 		private void PlaySelectedTable()
 		{
+			_ = PlaySelectedTableAsync();
+		}
+
+		private async Task PlaySelectedTableAsync()
+		{
+			if (_isLoadingTable) {
+				return;
+			}
+
 			if (_selectedTable == null) {
 				SetStatus("Select a table first.");
 				return;
@@ -312,9 +324,42 @@ namespace VisualPinball.Engine.Player
 				return;
 			}
 
-			Debug.Log($"Selected VPE table: {_selectedTable.Path}");
-			SetStatus($"Selected table:\n{_selectedTable.DisplayName}\n{_selectedTable.MetadataLine}\n{_selectedTable.Path}");
-			tableSelected?.Invoke(_selectedTable.Path);
+			_isLoadingTable = true;
+			SetUiEnabled(false);
+			SetStatus($"Loading table:\n{_selectedTable.DisplayName}\n{_selectedTable.MetadataLine}");
+
+			try {
+				tableSelected?.Invoke(_selectedTable.Path);
+				var runtimeReader = new RuntimePackageReader(_selectedTable.Path);
+				var loadedTable = await runtimeReader.ImportIntoScene(tableParent);
+
+				if (_loadedTable != null && _loadedTable != loadedTable) {
+					Destroy(_loadedTable);
+				}
+
+				_loadedTable = loadedTable;
+				SetStatus($"Loaded {_selectedTable.DisplayName}. Starting game...");
+				_document.rootVisualElement.style.display = DisplayStyle.None;
+				enabled = false;
+			} catch (Exception exception) {
+				Debug.LogError($"Failed to load table {_selectedTable.Path}: {exception}");
+				SetStatus($"Failed to load table: {exception.Message}");
+				SetUiEnabled(true);
+			} finally {
+				_isLoadingTable = false;
+			}
+		}
+
+		private void SetUiEnabled(bool isEnabled)
+		{
+			_folderField?.SetEnabled(isEnabled);
+			_browseButton?.SetEnabled(isEnabled);
+			_saveButton?.SetEnabled(isEnabled);
+			_refreshButton?.SetEnabled(isEnabled);
+			_tableListView?.SetEnabled(isEnabled);
+			if (_playButton != null) {
+				_playButton.SetEnabled(isEnabled && _selectedTable != null);
+			}
 		}
 
 		private void SetStatus(string status)
