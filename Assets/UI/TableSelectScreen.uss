@@ -208,6 +208,80 @@
 	white-space: normal;
 }
 
+.loading-panel {
+	display: none;
+	margin-bottom: 22px;
+	padding: 14px 16px 16px 16px;
+	border-radius: 8px;
+	background-color: #14181d;
+	border-width: 1px;
+	border-color: #21262c;
+}
+
+.loading-progress-header {
+	flex-direction: row;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 10px;
+}
+
+.loading-progress-title {
+	color: #dce2e8;
+	font-size: 12px;
+	letter-spacing: 0.8px;
+	-unity-font-style: bold;
+}
+
+.loading-progress-value {
+	color: #d4b061;
+	font-size: 12px;
+	-unity-font-style: bold;
+}
+
+.loading-progress-bar {
+	height: 10px;
+	margin-bottom: 12px;
+	min-height: 0;
+}
+
+.loading-progress-bar .unity-progress-bar__container {
+	flex-grow: 1;
+	height: 10px;
+	margin: 0;
+	padding: 0;
+	min-height: 0;
+}
+
+.loading-progress-bar .unity-progress-bar__background {
+	flex-grow: 1;
+	height: 10px;
+	margin: 0;
+	padding: 0;
+	min-height: 0;
+	background-color: #0b0d10;
+	border-radius: 5px;
+	border-width: 0;
+	overflow: hidden;
+}
+
+.loading-progress-bar .unity-progress-bar__progress {
+	height: 10px;
+	margin: 0;
+	background-color: #d4b061;
+	border-radius: 5px;
+}
+
+.loading-progress-bar .unity-progress-bar__title-container,
+.loading-progress-bar .unity-progress-bar__title {
+	display: none;
+}
+
+.loading-progress-label {
+	color: #88939f;
+	font-size: 12px;
+	white-space: normal;
+}
+
 .play-button {
 	height: 46px;
 	color: #ffffff;

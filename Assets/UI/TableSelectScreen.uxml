@@ -24,6 +24,14 @@
 			<ui:VisualElement name="table-detail-panel" class="detail-panel">
 				<ui:Label class="detail-title" text="Selection" />
 				<ui:Label name="status-label" class="status-label" />
+				<ui:VisualElement name="loading-panel" class="loading-panel">
+					<ui:VisualElement class="loading-progress-header">
+						<ui:Label class="loading-progress-title" text="Load progress" />
+						<ui:Label name="loading-progress-value" class="loading-progress-value" text="0%" />
+					</ui:VisualElement>
+					<ui:ProgressBar name="loading-progress-bar" class="loading-progress-bar" />
+					<ui:Label name="loading-progress-label" class="loading-progress-label" />
+				</ui:VisualElement>
 				<ui:Button name="play-button" class="play-button" text="Select table" />
 				<ui:Label name="config-path-label" class="config-path-label" />
 			</ui:VisualElement>

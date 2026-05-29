@@ -24,6 +24,7 @@ namespace VisualPinball.Engine.Player
 
 		[SerializeField] private UnityEvent<string> tableSelected;
 		[SerializeField] private Transform tableParent;
+		[SerializeField] private bool autoLoadFirstTableOnStartup;
 
 		private readonly List<TableFileInfo> _tables = new();
 		private UIDocument _document;
@@ -32,6 +33,10 @@ namespace VisualPinball.Engine.Player
 		private Label _statusLabel;
 		private Label _countLabel;
 		private Label _configPathLabel;
+		private VisualElement _loadingPanel;
+		private ProgressBar _loadingProgressBar;
+		private Label _loadingProgressValueLabel;
+		private Label _loadingProgressLabel;
 		private ListView _tableListView;
 		private Button _browseButton;
 		private Button _saveButton;
@@ -41,12 +46,14 @@ namespace VisualPinball.Engine.Player
 		private int _refreshRequestId;
 		private TableFileInfo _selectedTable;
 		private bool _isLoadingTable;
+		private bool _autoLoadAttempted;
 		private GameObject _loadedTable;
 
 		public string SelectedTablePath => _selectedTable?.Path;
 
 		private void Awake()
 		{
+			Application.runInBackground = true;
 			_document = GetComponent<UIDocument>();
 			EnsurePanelSettings();
 			_config = PlayerUserConfigStore.Load();
@@ -107,6 +114,10 @@ namespace VisualPinball.Engine.Player
 			_statusLabel = root.Q<Label>("status-label");
 			_countLabel = root.Q<Label>("table-count-label");
 			_configPathLabel = root.Q<Label>("config-path-label");
+			_loadingPanel = root.Q<VisualElement>("loading-panel");
+			_loadingProgressBar = root.Q<ProgressBar>("loading-progress-bar");
+			_loadingProgressValueLabel = root.Q<Label>("loading-progress-value");
+			_loadingProgressLabel = root.Q<Label>("loading-progress-label");
 			_tableListView = root.Q<ListView>("table-list-view");
 			_browseButton = root.Q<Button>("browse-button");
 			_saveButton = root.Q<Button>("save-button");
@@ -114,8 +125,9 @@ namespace VisualPinball.Engine.Player
 			_playButton = root.Q<Button>("play-button");
 
 			if (_folderField == null || _statusLabel == null || _countLabel == null || _configPathLabel == null ||
-			    _tableListView == null || _browseButton == null || _saveButton == null || _refreshButton == null ||
-			    _playButton == null) {
+			    _loadingPanel == null || _loadingProgressBar == null || _loadingProgressValueLabel == null ||
+			    _loadingProgressLabel == null || _tableListView == null || _browseButton == null ||
+			    _saveButton == null || _refreshButton == null || _playButton == null) {
 				Debug.LogError("Table Select Screen UXML is missing one or more required named elements.");
 				enabled = false;
 				return;
@@ -129,6 +141,8 @@ namespace VisualPinball.Engine.Player
 			_refreshButton.clicked += RequestRefresh;
 			_playButton.clicked += PlaySelectedTable;
 			_playButton.SetEnabled(false);
+			SetLoadingVisible(false);
+			UpdateLoadingProgress(new RuntimePackageLoadProgress(RuntimePackageLoadStage.OpeningPackage, 0f, string.Empty));
 
 			_configPathLabel.text = $"Config: {PlayerUserConfigStore.ConfigPath}";
 
@@ -254,6 +268,10 @@ namespace VisualPinball.Engine.Player
 
 			_tables.AddRange(loadedTables);
 			RefreshListView();
+			if (TryAutoLoadFirstTable()) {
+				return;
+			}
+
 			SetStatus("Pick a table from the list. Double-click also selects it.");
 		}
 
@@ -284,6 +302,20 @@ namespace VisualPinball.Engine.Player
 			}
 
 			_playButton?.SetEnabled(false);
+		}
+
+		private bool TryAutoLoadFirstTable()
+		{
+			if (!autoLoadFirstTableOnStartup || _autoLoadAttempted || _tables.Count == 0) {
+				return false;
+			}
+
+			_autoLoadAttempted = true;
+			_selectedTable = _tables[0];
+			_tableListView?.SetSelection(0);
+			SetStatus($"Auto-loading first table:\n{_selectedTable.DisplayName}\n{_selectedTable.MetadataLine}");
+			PlaySelectedTable();
+			return true;
 		}
 
 		private void OnTableSelectionChanged(IEnumerable<object> selectedItems)
@@ -326,12 +358,15 @@ namespace VisualPinball.Engine.Player
 
 			_isLoadingTable = true;
 			SetUiEnabled(false);
+			SetLoadingVisible(true);
 			SetStatus($"Loading table:\n{_selectedTable.DisplayName}\n{_selectedTable.MetadataLine}");
+			UpdateLoadingProgress(new RuntimePackageLoadProgress(RuntimePackageLoadStage.OpeningPackage, 0f, $"Preparing {_selectedTable.DisplayName}..."));
 
 			try {
 				tableSelected?.Invoke(_selectedTable.Path);
 				var runtimeReader = new RuntimePackageReader(_selectedTable.Path);
-				var loadedTable = await runtimeReader.ImportIntoScene(tableParent);
+				var loadProgress = new Progress<RuntimePackageLoadProgress>(UpdateLoadingProgress);
+				var loadedTable = await runtimeReader.ImportIntoScene(tableParent, loadProgress);
 
 				if (_loadedTable != null && _loadedTable != loadedTable) {
 					Destroy(_loadedTable);
@@ -344,6 +379,7 @@ namespace VisualPinball.Engine.Player
 			} catch (Exception exception) {
 				Debug.LogError($"Failed to load table {_selectedTable.Path}: {exception}");
 				SetStatus($"Failed to load table: {exception.Message}");
+				SetLoadingVisible(false);
 				SetUiEnabled(true);
 			} finally {
 				_isLoadingTable = false;
@@ -366,6 +402,35 @@ namespace VisualPinball.Engine.Player
 		{
 			if (_statusLabel != null) {
 				_statusLabel.text = status;
+			}
+		}
+
+		private void SetLoadingVisible(bool isVisible)
+		{
+			if (_loadingPanel == null) {
+				return;
+			}
+
+			_loadingPanel.style.display = isVisible ? DisplayStyle.Flex : DisplayStyle.None;
+		}
+
+		private void UpdateLoadingProgress(RuntimePackageLoadProgress progress)
+		{
+			var percent = Mathf.Clamp(progress.Percent, 0, 100);
+
+			if (_loadingProgressBar != null) {
+				_loadingProgressBar.lowValue = 0f;
+				_loadingProgressBar.highValue = 100f;
+				_loadingProgressBar.value = percent;
+				_loadingProgressBar.title = $"{percent}%";
+			}
+
+			if (_loadingProgressValueLabel != null) {
+				_loadingProgressValueLabel.text = $"{percent}%";
+			}
+
+			if (_loadingProgressLabel != null) {
+				_loadingProgressLabel.text = progress.Message;
 			}
 		}
 

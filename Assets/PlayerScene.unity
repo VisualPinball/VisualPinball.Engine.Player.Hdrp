@@ -634,8 +634,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1823688464}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.7071068, y: 0, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: 0.2572, y: 1.820626, z: -0.539}
+  m_LocalRotation: {x: -0.23061825, y: -0.002259835, z: 0.00053749944, w: -0.97304153}
+  m_LocalPosition: {x: 0.13155062, y: 2.290457, z: -4.899893}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1264,6 +1264,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   tableParent: {fileID: 0}
+  autoLoadFirstTableOnStartup: 1
 --- !u!114 &2110992118
 MonoBehaviour:
   m_ObjectHideFlags: 0
