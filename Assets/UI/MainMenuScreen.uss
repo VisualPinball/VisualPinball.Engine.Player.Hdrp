@@ -2,65 +2,13 @@
 
 .screen {
 	flex-grow: 1;
-	background-color: #140a12; /* fallback only; the halftone RenderTexture background is set in C# */
+	background-color: #140a12; /* fallback only */
 	overflow: hidden;
-	-unity-font-definition: url("../Fonts/Oswald-Regular.ttf"); /* base font, inherited by all text below */
+	-unity-font-definition: url("../Fonts/librefranklin-regular.ttf"); /* base font, inherited below */
 }
 
-/* ---------- top nav ---------- */
-
-.top-nav {
-	flex-direction: row;
-	align-items: center;
-	padding: 40px 0 0 64px;
-	flex-shrink: 0;
-}
-
-.nav-item {
-	color: rgba(255, 255, 255, 0.55);
-	-unity-font-definition: url("../Fonts/Heavitas.ttf"); /* top menu */
-	-unity-font-style: normal; /* Heavitas is already heavy; no faux bold */
-	font-size: 34px;
-	letter-spacing: 2px;
-	margin-right: 34px;
-	padding: 4px 6px;
-}
-
-.nav-item--active {
-	color: #ffffff;
-	border-width: 3px;
-	border-color: #ffffff;
-	border-radius: 12px;
-	padding: 4px 18px;
-}
-
-/* ---------- carousel ---------- */
-
-.carousel {
-	flex-grow: 1;
-	position: relative;
-	margin-top: 28px;
-}
-
-/* one card per table; positioned by C# via translate */
-.card {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 300px;
-}
-
-.card-image {
-	width: 300px;
-	height: 680px;
-	border-radius: 8px;
-	overflow: hidden;
-	background-color: #000000;
-	border-width: 2px;
-	border-color: rgba(255, 255, 255, 0.25);
-}
-
-.card-layer {
+/* full-screen halftone background layer (RenderTexture + opacity driven by C#) */
+.bg-layer {
 	position: absolute;
 	left: 0;
 	top: 0;
@@ -69,55 +17,119 @@
 	background-size: 100% 100%;
 }
 
-.card-labels {
-	margin-top: 14px;
+/* ---------- top bar ---------- */
+
+.top-nav {
+	flex-direction: row;
+	align-items: center;
+	padding: 36px 64px 0 64px;
+	flex-shrink: 0;
 }
 
-.card-title {
+.nav-item {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 30px;
+	letter-spacing: 1px;
+	margin-right: 40px;
+	/* color is driven by C# (bg ink color; active = white) */
+}
+
+.nav-item--active {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+}
+
+.nav-spacer {
+	flex-grow: 1;
+}
+
+.nav-quit {
+	margin-right: 0;
+}
+
+.top-separator {
+	height: 2px;
+	margin: 14px 64px 0 64px;
+	flex-shrink: 0;
+	/* background-color driven by C# (bg ink color) */
+}
+
+/* ---------- stage (content area) ---------- */
+
+.stage {
+	flex-grow: 1;
+	position: relative;
+	overflow: hidden;
+}
+
+/* full-stage wrapper for a backglass + title pair, slid vertically by C# */
+.info-group {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+}
+
+/* a positioned playfield card or the backglass; size/place/border/radius set by C# */
+.frame {
+	position: absolute;
+	overflow: hidden;
+	background-color: #000000;
+	background-size: 100% 100%;
+}
+
+.frame-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background-size: 100% 100%;
+}
+
+/* abbreviation shown on inactive playfields (opacity driven by C#) */
+.card-abbr {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	padding: 8px 4px;
+	-unity-text-align: middle-center;
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 22px;
+	letter-spacing: 1px;
+	color: rgba(255, 255, 255, 0.92);
+	background-color: rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- title block (right of the backglass) ---------- */
+
+.title-block {
+	position: absolute;
+}
+
+.title {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 40px;
 	color: #ffffff;
-	-unity-font-definition: url("../Fonts/Oswald-Bold.ttf");
-	-unity-font-style: normal;
-	font-size: 18px;
 	white-space: normal;
 }
 
-.card-sub {
+.title-sub {
+	-unity-font-definition: url("../Fonts/librefranklin-light.ttf");
+	font-size: 26px;
 	color: rgba(255, 255, 255, 0.8);
-	font-size: 14px;
-	margin-top: 2px;
+	margin-top: 6px;
+	white-space: normal;
 }
 
-.card-by {
-	color: rgba(255, 255, 255, 0.65);
-	font-size: 14px;
-	-unity-font-definition: url("../Fonts/Oswald-RegularItalic.ttf");
-	-unity-font-style: normal;
-	margin-top: 2px;
-}
-
-/* ---------- chrome ---------- */
+/* ---------- status ---------- */
 
 .status-label {
 	position: absolute;
 	left: 64px;
-	bottom: 28px;
+	bottom: 18px;
 	color: rgba(255, 255, 255, 0.7);
 	font-size: 14px;
 	white-space: normal;
-}
-
-.quit-button {
-	position: absolute;
-	right: 64px;
-	bottom: 28px;
-	color: #ffffff;
-	-unity-font-definition: url("../Fonts/Oswald-Bold.ttf");
-	-unity-font-style: normal;
-	font-size: 30px;
-	letter-spacing: 2px;
-	padding: 4px 8px;
-}
-
-.quit-button:hover {
-	color: #ffd0c0;
 }

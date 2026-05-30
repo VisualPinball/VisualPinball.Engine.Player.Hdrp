@@ -14,6 +14,7 @@ namespace VisualPinball.Engine.Player
 		public Texture2D LightsOn;
 		public Texture2D LightsOff;
 		public Texture2D Hdri;
+		public Texture2D Backglass;
 
 		public bool HasAny => LightsOn || LightsOff || Hdri;
 
@@ -22,6 +23,7 @@ namespace VisualPinball.Engine.Player
 			DestroyTexture(ref LightsOn);
 			DestroyTexture(ref LightsOff);
 			DestroyTexture(ref Hdri);
+			DestroyTexture(ref Backglass);
 		}
 
 		private static void DestroyTexture(ref Texture2D tex)
@@ -41,7 +43,9 @@ namespace VisualPinball.Engine.Player
 		private const string LightsOnName = "table-lights-on";
 		private const string LightsOffName = "table-lights-off";
 		private const string HdriName = "table-hdri";
+		private const string BackglassName = "backglass";
 		private const string BoundsName = "table-bounds";
+		private const int BackglassMaxWidth = 1024;
 
 		// Mirrors the sidecar written by PackageScreenshotGenerator.ScreenshotBounds.
 		[Serializable]
@@ -83,6 +87,7 @@ namespace VisualPinball.Engine.Player
 					LightsOn = LoadCropped(folder, LightsOnName, hasBounds, bounds, targetWidth),
 					LightsOff = LoadCropped(folder, LightsOffName, hasBounds, bounds, targetWidth),
 					Hdri = LoadCropped(folder, HdriName, hasBounds, bounds, targetWidth),
+					Backglass = LoadFull(folder, BackglassName, BackglassMaxWidth),
 				};
 
 			} catch (Exception e) {
@@ -137,6 +142,39 @@ namespace VisualPinball.Engine.Player
 			var result = new Texture2D(targetWidth, targetHeight, TextureFormat.RGBA32, false) { name = baseName };
 			RenderTexture.active = rt;
 			result.ReadPixels(new Rect(0, 0, targetWidth, targetHeight), 0, 0);
+			result.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+			RenderTexture.active = previousActive;
+			RenderTexture.ReleaseTemporary(rt);
+			SafeDestroy(full);
+			return result;
+		}
+
+		// Decodes an image from the folder as-is (no crop), downscaling so its width is at most
+		// maxWidth while preserving aspect. Used for the backglass.
+		private static Texture2D LoadFull(IPackageFolder folder, string baseName, int maxWidth)
+		{
+			if (!folder.TryGetFile(baseName, out var file, ".jpg")) {
+				return null;
+			}
+
+			var full = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = baseName };
+			if (!ImageConversion.LoadImage(full, file.GetData(), markNonReadable: false)) {
+				SafeDestroy(full);
+				return null;
+			}
+
+			if (full.width <= maxWidth) {
+				return full;
+			}
+
+			var targetHeight = Mathf.Max(1, Mathf.RoundToInt(maxWidth * (float)full.height / full.width));
+			var rt = RenderTexture.GetTemporary(maxWidth, targetHeight, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+			var previousActive = RenderTexture.active;
+			Graphics.Blit(full, rt);
+
+			var result = new Texture2D(maxWidth, targetHeight, TextureFormat.RGBA32, false) { name = baseName };
+			RenderTexture.active = rt;
+			result.ReadPixels(new Rect(0, 0, maxWidth, targetHeight), 0, 0);
 			result.Apply(updateMipmaps: false, makeNoLongerReadable: true);
 			RenderTexture.active = previousActive;
 			RenderTexture.ReleaseTemporary(rt);

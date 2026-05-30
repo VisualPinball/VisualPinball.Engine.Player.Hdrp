@@ -1,15 +1,35 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
 	<ui:Style src="MainMenuScreen.uss" />
 	<ui:VisualElement name="main-menu-screen" class="screen">
+		<ui:VisualElement name="bg-layer-a" class="bg-layer" />
+		<ui:VisualElement name="bg-layer-b" class="bg-layer" />
+
 		<ui:VisualElement name="top-nav" class="top-nav">
-			<ui:Label name="nav-play" class="nav-item nav-item--active" text="PLAY" />
+			<ui:Label name="nav-games" class="nav-item nav-item--active" text="GAMES" />
 			<ui:Label name="nav-settings" class="nav-item" text="SETTINGS" />
+			<ui:VisualElement name="nav-spacer" class="nav-spacer" />
 			<ui:Label name="nav-about" class="nav-item" text="ABOUT" />
+			<ui:Label name="nav-quit" class="nav-item nav-quit" text="QUIT" />
+		</ui:VisualElement>
+		<ui:VisualElement name="top-separator" class="top-separator" />
+
+		<ui:VisualElement name="stage" class="stage">
+			<ui:VisualElement name="info-a" class="info-group">
+				<ui:VisualElement name="backglass-a" class="frame" />
+				<ui:VisualElement name="title-a" class="title-block">
+					<ui:Label name="title-a-text" class="title" />
+					<ui:Label name="title-a-sub" class="title-sub" />
+				</ui:VisualElement>
+			</ui:VisualElement>
+			<ui:VisualElement name="info-b" class="info-group">
+				<ui:VisualElement name="backglass-b" class="frame" />
+				<ui:VisualElement name="title-b" class="title-block">
+					<ui:Label name="title-b-text" class="title" />
+					<ui:Label name="title-b-sub" class="title-sub" />
+				</ui:VisualElement>
+			</ui:VisualElement>
 		</ui:VisualElement>
 
-		<ui:VisualElement name="carousel" class="carousel" />
-
 		<ui:Label name="status-label" class="status-label" />
-		<ui:Label name="quit-button" class="quit-button" text="QUIT" />
 	</ui:VisualElement>
 </ui:UXML>
