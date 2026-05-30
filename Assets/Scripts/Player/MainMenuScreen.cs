@@ -35,8 +35,19 @@ namespace VisualPinball.Engine.Player
 		[SerializeField] private float borderThin = 2f;
 		[SerializeField] private float borderThick = 7f;
 
+		[Header("Halftone background")]
+		[SerializeField] private Shader halftoneShader;
+		[SerializeField] private float bgDotSize = 30f;
+		[SerializeField] private float bgZoom = 4f;
+		[SerializeField] private float bgAngle = 45f;
+		[SerializeField] private float bgEdgeAA = 1.5f;
+		[SerializeField, Range(0f, 4f)] private float bgContrast = 1f;
+		[SerializeField] private Color bgPaperColor = new(0.91f, 0.875f, 0.83f, 1f);
+		[SerializeField] private Color bgInkColor = new(0.10f, 0.06f, 0.09f, 1f);
+
 		private UIDocument _document;
 		private PlayerUserConfig _config;
+		private VisualElement _screen;
 		private VisualElement _carousel;
 		private Label _statusLabel;
 
@@ -47,6 +58,9 @@ namespace VisualPinball.Engine.Player
 		private int _selectedIndex;
 		private float _scrollOffset;
 		private bool _launching;
+
+		private Material _bgMaterial;
+		private RenderTexture _bgRT;
 
 		private void Awake()
 		{
@@ -64,6 +78,7 @@ namespace VisualPinball.Engine.Player
 			_selectedIndex = _tables.Count > 0 ? Mathf.Clamp(startIndex, 0, _tables.Count - 1) : 0;
 			_scrollOffset = _selectedIndex;
 			LayoutCards();
+			UpdateBackground();
 		}
 
 		private void OnDestroy()
@@ -72,6 +87,16 @@ namespace VisualPinball.Engine.Player
 				shots?.Dispose();
 			}
 			_shotsCache.Clear();
+
+			if (_bgRT != null) {
+				_bgRT.Release();
+				UnityEngine.Object.Destroy(_bgRT);
+				_bgRT = null;
+			}
+			if (_bgMaterial != null) {
+				UnityEngine.Object.Destroy(_bgMaterial);
+				_bgMaterial = null;
+			}
 		}
 
 		private void Update()
@@ -85,6 +110,7 @@ namespace VisualPinball.Engine.Player
 				_scrollOffset = _selectedIndex;
 			}
 			LayoutCards();
+			UpdateBackground();
 		}
 
 		private void HandleInput()
@@ -176,6 +202,8 @@ namespace VisualPinball.Engine.Player
 		private void BindDocument()
 		{
 			var root = _document.rootVisualElement;
+			_screen = root.Q<VisualElement>("main-menu-screen") ?? root;
+			_screen.style.backgroundColor = bgPaperColor;
 			_carousel = root.Q<VisualElement>("carousel");
 			_statusLabel = root.Q<Label>("status-label");
 
@@ -315,6 +343,60 @@ namespace VisualPinball.Engine.Player
 			element.style.borderBottomColor = color;
 			element.style.borderLeftColor = color;
 			element.style.borderRightColor = color;
+		}
+
+		// ---------- halftone background ----------
+
+		private void UpdateBackground()
+		{
+			if (_screen == null || _tables.Count == 0 || !EnsureBgResources()) {
+				return;
+			}
+			if (!_shotsCache.TryGetValue(_tables[_selectedIndex].Path, out var shots) || shots == null) {
+				return;
+			}
+			var source = shots.LightsOff != null ? shots.LightsOff : (shots.Hdri != null ? shots.Hdri : shots.LightsOn);
+			if (source == null) {
+				return;
+			}
+
+			_bgMaterial.SetFloat("_DotSize", Mathf.Max(2f, bgDotSize));
+			_bgMaterial.SetFloat("_Angle", bgAngle);
+			_bgMaterial.SetFloat("_Zoom", Mathf.Max(0.01f, bgZoom));
+			_bgMaterial.SetFloat("_EdgeAA", Mathf.Max(0.01f, bgEdgeAA));
+			_bgMaterial.SetFloat("_Contrast", Mathf.Max(0f, bgContrast));
+			_bgMaterial.SetColor("_PaperColor", bgPaperColor);
+			_bgMaterial.SetColor("_InkColor", bgInkColor);
+			_bgMaterial.SetFloat("_TexAspect", source.height > 0 ? (float)source.width / source.height : 1f);
+			_bgMaterial.SetVector("_Resolution", new Vector4(_bgRT.width, _bgRT.height, 0f, 0f));
+			Graphics.Blit(source, _bgRT, _bgMaterial);
+		}
+
+		private bool EnsureBgResources()
+		{
+			if (_bgMaterial == null) {
+				var shader = halftoneShader != null ? halftoneShader : Shader.Find("VPE/ColorHalftone");
+				if (shader == null) {
+					return false;
+				}
+				_bgMaterial = new Material(shader) { name = "HalftoneBG (runtime)" };
+			}
+
+			var w = Mathf.Clamp(Screen.width, 16, 2560);
+			var h = Mathf.Clamp(Screen.height, 16, 1440);
+			if (_bgRT == null || _bgRT.width != w || _bgRT.height != h) {
+				if (_bgRT != null) {
+					_bgRT.Release();
+					UnityEngine.Object.Destroy(_bgRT);
+				}
+				_bgRT = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) {
+					name = "HalftoneBG",
+					wrapMode = TextureWrapMode.Clamp,
+				};
+				_bgRT.Create();
+				_screen.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(_bgRT));
+			}
+			return true;
 		}
 
 		// ---------- launch ----------

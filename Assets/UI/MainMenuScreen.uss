@@ -2,7 +2,7 @@
 
 .screen {
 	flex-grow: 1;
-	background-color: #34182f; /* mockup is a purple->brown gradient; USS has no gradients, so a solid mood color for now */
+	background-color: #140a12; /* fallback only; the halftone RenderTexture background is set in C# */
 	overflow: hidden;
 	-unity-font-definition: url("../Fonts/Oswald-Regular.ttf"); /* base font, inherited by all text below */
 }
