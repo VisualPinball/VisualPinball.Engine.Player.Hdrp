@@ -12,10 +12,10 @@ using VisualPinball.Unity;
 namespace VisualPinball.Engine.Player
 {
 	/// <summary>
-	/// The player's main screen: a horizontal carousel of tables. Each table shows its packaged
-	/// screenshot cropped to the table bounds; the selected card is lit (lights-on), the next is
-	/// lights-off, and the rest are dark (hdri). Navigating (Left/Right Shift) slides the row and
-	/// cross-fades each card's lighting as it advances toward the front.
+	/// The player's main screen. The selected table is shown full-height on the left; its backglass
+	/// and title sit top-right; the remaining tables form a smaller, bottom-aligned row to the right.
+	/// Navigating (Left/Right Shift) slides the row and animates the cards' size as they move toward
+	/// the active (full-height) slot.
 	/// </summary>
 	[DisallowMultipleComponent]
 	[RequireComponent(typeof(UIDocument))]
@@ -27,13 +27,19 @@ namespace VisualPinball.Engine.Player
 		[SerializeField] private int screenshotWidth = 512;
 		[SerializeField] private int startIndex;
 
-		[Header("Carousel layout / animation")]
-		[SerializeField] private float leftMarginPx = 64f;
-		[SerializeField] private float cardStepPx = 320f;
-		[SerializeField] private int visibleCount = 6;
+		[Header("Layout")]
+		[Tooltip("Margin used for screen edges and the gaps between active playfield, backglass and title.")]
+		[SerializeField] private float marginMain = 48f;
+		[Tooltip("Gap between the inactive table cards.")]
+		[SerializeField] private float marginInactive = 20f;
+		[Tooltip("How far the bordered image is inset inside each playfield/backglass slot.")]
+		[SerializeField] private float tableBorderInset = 20f;
+		[SerializeField] private float borderRadius = 10f;
+		[SerializeField] private float borderWidth = 2f;
+		[SerializeField, Range(0.15f, 0.85f)] private float backglassHeightFraction = 0.42f;
+		[SerializeField] private float defaultPlayfieldAspect = 0.55f;
+		[SerializeField] private float defaultBackglassAspect = 1.4f;
 		[SerializeField] private float scrollLerpSpeed = 10f;
-		[SerializeField] private float borderThin = 2f;
-		[SerializeField] private float borderThick = 7f;
 
 		[Header("Halftone background")]
 		[SerializeField] private Shader halftoneShader;
@@ -41,15 +47,20 @@ namespace VisualPinball.Engine.Player
 		[SerializeField] private float bgZoom = 4f;
 		[SerializeField] private float bgAngle = 45f;
 		[SerializeField] private float bgEdgeAA = 1.5f;
-		[SerializeField, Range(0f, 4f)] private float bgContrast = 1f;
 		[SerializeField] private Color bgPaperColor = new(0.91f, 0.875f, 0.83f, 1f);
 		[SerializeField] private Color bgInkColor = new(0.10f, 0.06f, 0.09f, 1f);
 
 		private UIDocument _document;
 		private PlayerUserConfig _config;
 		private VisualElement _screen;
-		private VisualElement _carousel;
+		private VisualElement _stage;
+		private VisualElement _backglass;
+		private VisualElement _backglassImage;
+		private VisualElement _titleBlock;
+		private Label _title;
+		private Label _titleSub;
 		private Label _statusLabel;
+		private VisualElement _topSeparator;
 
 		private readonly List<TableEntry> _tables = new();
 		private readonly List<Card> _cards = new();
@@ -58,6 +69,7 @@ namespace VisualPinball.Engine.Player
 		private int _selectedIndex;
 		private float _scrollOffset;
 		private bool _launching;
+		private int _displayedActiveIndex = -1;
 
 		private Material _bgMaterial;
 		private RenderTexture _bgRT;
@@ -77,7 +89,7 @@ namespace VisualPinball.Engine.Player
 			BuildCards();
 			_selectedIndex = _tables.Count > 0 ? Mathf.Clamp(startIndex, 0, _tables.Count - 1) : 0;
 			_scrollOffset = _selectedIndex;
-			LayoutCards();
+			Layout();
 			UpdateBackground();
 		}
 
@@ -109,7 +121,7 @@ namespace VisualPinball.Engine.Player
 			if (Mathf.Abs(_scrollOffset - _selectedIndex) < 0.0005f) {
 				_scrollOffset = _selectedIndex;
 			}
-			LayoutCards();
+			Layout();
 			UpdateBackground();
 		}
 
@@ -178,10 +190,19 @@ namespace VisualPinball.Engine.Player
 			var manufacturer = string.IsNullOrWhiteSpace(meta?.Manufacturer) ? string.Empty : meta.Manufacturer;
 			var year = meta?.OriginalReleaseYear?.ToString() ?? string.Empty;
 			var sub = $"{manufacturer} {year}".Trim();
-			var authors = meta?.PrimaryAuthors != null && meta.PrimaryAuthors.Count > 0
-				? "by " + string.Join(", ", meta.PrimaryAuthors)
-				: string.Empty;
-			return new TableEntry { Path = file.FullName, Title = title, Sub = sub, Authors = authors };
+			var abbr = !string.IsNullOrWhiteSpace(meta?.Abbreviation)
+				? meta.Abbreviation.Trim()
+				: FallbackAbbreviation(title);
+			return new TableEntry { Path = file.FullName, Title = title, Sub = sub, Abbreviation = abbr };
+		}
+
+		private static string FallbackAbbreviation(string title)
+		{
+			if (string.IsNullOrWhiteSpace(title)) {
+				return "?";
+			}
+			var trimmed = title.Trim();
+			return (trimmed.Length <= 6 ? trimmed : trimmed.Substring(0, 6)).ToUpperInvariant();
 		}
 
 		// ---------- UI ----------
@@ -204,81 +225,161 @@ namespace VisualPinball.Engine.Player
 			var root = _document.rootVisualElement;
 			_screen = root.Q<VisualElement>("main-menu-screen") ?? root;
 			_screen.style.backgroundColor = bgPaperColor;
-			_carousel = root.Q<VisualElement>("carousel");
-			_statusLabel = root.Q<Label>("status-label");
 
-			root.Q<Label>("quit-button")?.RegisterCallback<ClickEvent>(_ => Quit());
+			_stage = root.Q<VisualElement>("stage");
+			_backglass = root.Q<VisualElement>("backglass");
+			_backglassImage = root.Q<VisualElement>("backglass-image");
+			_titleBlock = root.Q<VisualElement>("title-block");
+			_title = root.Q<Label>("title");
+			_titleSub = root.Q<Label>("title-sub");
+			_statusLabel = root.Q<Label>("status-label");
+			_topSeparator = root.Q<VisualElement>("top-separator");
+
+			// bg ink color drives the top bar and all borders
+			if (_topSeparator != null) {
+				_topSeparator.style.backgroundColor = bgInkColor;
+			}
+			ApplyNavColor(root.Q<Label>("nav-games"), true);
+			ApplyNavColor(root.Q<Label>("nav-settings"), false);
+			ApplyNavColor(root.Q<Label>("nav-about"), false);
+			ApplyNavColor(root.Q<Label>("nav-quit"), false);
+			StyleFrameInner(_backglassImage);
+
+			root.Q<Label>("nav-quit")?.RegisterCallback<ClickEvent>(_ => Quit());
 			root.Q<Label>("nav-settings")?.RegisterCallback<ClickEvent>(_ => SetStatus("Settings — coming soon."));
 			root.Q<Label>("nav-about")?.RegisterCallback<ClickEvent>(_ => SetStatus("About — coming soon."));
 
-			if (_carousel == null) {
-				Debug.LogError("MainMenuScreen UXML is missing the 'carousel' element.");
+			if (_stage == null) {
+				Debug.LogError("MainMenuScreen UXML is missing the 'stage' element.");
 				enabled = false;
+			}
+		}
+
+		private void ApplyNavColor(Label label, bool active)
+		{
+			if (label != null) {
+				label.style.color = active ? Color.white : bgInkColor;
 			}
 		}
 
 		private void BuildCards()
 		{
-			_carousel.Clear();
+			foreach (var card in _cards) {
+				card.Root.RemoveFromHierarchy();
+			}
 			_cards.Clear();
+			if (_stage == null) {
+				return;
+			}
 			for (var i = 0; i < _tables.Count; i++) {
 				var card = MakeCard();
 				card.TableIndex = i;
-				var table = _tables[i];
-				card.Title.text = table.Title;
-				card.Sub.text = table.Sub;
-				card.By.text = table.Authors;
-				_carousel.Add(card.Root);
+				card.Abbr.text = _tables[i].Abbreviation;
+				_stage.Add(card.Root);
 				_cards.Add(card);
 			}
 		}
 
-		private static Card MakeCard()
+		private Card MakeCard()
 		{
 			var root = new VisualElement();
-			root.AddToClassList("card");
+			root.AddToClassList("frame");
 
-			var image = new VisualElement();
-			image.AddToClassList("card-image");
-			root.Add(image);
+			var inner = new VisualElement();
+			inner.AddToClassList("frame-inner");
+			StyleFrameInner(inner);
+			root.Add(inner);
 
 			var hdri = NewLayer();
 			var off = NewLayer();
 			var on = NewLayer();
-			image.Add(hdri);
-			image.Add(off);
-			image.Add(on);
+			inner.Add(hdri);
+			inner.Add(off);
+			inner.Add(on);
 
-			var labels = new VisualElement();
-			labels.AddToClassList("card-labels");
-			var title = new Label();
-			title.AddToClassList("card-title");
-			var sub = new Label();
-			sub.AddToClassList("card-sub");
-			var by = new Label();
-			by.AddToClassList("card-by");
-			labels.Add(title);
-			labels.Add(sub);
-			labels.Add(by);
-			root.Add(labels);
+			var abbr = new Label();
+			abbr.AddToClassList("card-abbr");
+			inner.Add(abbr);
 
-			return new Card { Root = root, Image = image, Hdri = hdri, Off = off, On = on, Title = title, Sub = sub, By = by };
+			return new Card { Root = root, Inner = inner, Hdri = hdri, Off = off, On = on, Abbr = abbr };
 		}
 
 		private static VisualElement NewLayer()
 		{
 			var layer = new VisualElement();
-			layer.AddToClassList("card-layer");
+			layer.AddToClassList("frame-layer");
 			return layer;
 		}
 
-		private void LayoutCards()
+		// Inset the bordered image inside its slot, and style the border (bg ink color) + radius.
+		private void StyleFrameInner(VisualElement inner)
 		{
+			if (inner == null) {
+				return;
+			}
+			inner.style.left = tableBorderInset;
+			inner.style.top = tableBorderInset;
+			inner.style.right = tableBorderInset;
+			inner.style.bottom = tableBorderInset;
+			SetBorder(inner, borderWidth, bgInkColor);
+			SetRadius(inner, borderRadius);
+		}
+
+		// ---------- layout ----------
+
+		private void Layout()
+		{
+			if (_stage == null) {
+				return;
+			}
+			var h = _stage.resolvedStyle.height;
+			var w = _stage.resolvedStyle.width;
+			if (h < 1f || w < 1f) {
+				return; // not laid out yet
+			}
+
+			EnsureShots(_selectedIndex);
+			UpdateActiveInfo();
+
+			var inset = tableBorderInset;
+			var gap = marginMain;
+			var aspect = PlayfieldAspect();
+
+			// active slot is full content height; its width follows the playfield aspect (+ inset).
+			var activeSlotW = Mathf.Max(1f, h - 2f * inset) * aspect + 2f * inset;
+			var rowLeft = gap + activeSlotW + gap;
+
+			// backglass: fixed height, width from the image aspect; top-left of the right column.
+			var bgSlotH = h * backglassHeightFraction;
+			var bgSlotW = Mathf.Max(1f, bgSlotH - 2f * inset) * BackglassAspect() + 2f * inset;
+			SetRect(_backglass, rowLeft, 0f, bgSlotW, bgSlotH);
+
+			// title block: right of the backglass, top-aligned with the backglass image.
+			if (_titleBlock != null) {
+				var titleLeft = rowLeft + bgSlotW + gap;
+				_titleBlock.style.left = titleLeft;
+				_titleBlock.style.top = inset;
+				_titleBlock.style.width = Mathf.Max(0f, w - titleLeft - gap);
+			}
+
+			// inactive cards fill the space below the backglass, bottom-aligned with the active card.
+			var inactiveSlotH = Mathf.Max(2f * inset + 1f, h - bgSlotH - gap);
+			var inactiveSlotW = Mathf.Max(1f, inactiveSlotH - 2f * inset) * aspect + 2f * inset;
+			var inactiveStep = inactiveSlotW + marginInactive;
+
 			for (var i = 0; i < _cards.Count; i++) {
 				var card = _cards[i];
 				var p = i - _scrollOffset;
+				var near = Mathf.Clamp01(1f - Mathf.Abs(p)); // 1 at the active slot, 0 once inactive
 
-				var visible = p > -1.3f && p < visibleCount + 0.6f;
+				var slotH = Mathf.Lerp(inactiveSlotH, h, near);
+				var slotW = Mathf.Max(1f, slotH - 2f * inset) * aspect + 2f * inset;
+				var x = p <= 1f
+					? gap + p * (activeSlotW + gap)
+					: rowLeft + (p - 1f) * inactiveStep;
+				var top = h - slotH; // bottom-aligned
+
+				var visible = x + slotW > -8f && x < w + 8f;
 				card.Root.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
 				if (!visible) {
 					continue;
@@ -286,18 +387,58 @@ namespace VisualPinball.Engine.Player
 
 				EnsureShots(i);
 				ApplyShots(card, i);
+				SetRect(card.Root, x, top, slotW, slotH);
 
-				card.Root.style.translate = new Translate(leftMarginPx + p * cardStepPx, 0f, 0f);
-
-				// Cross-fade hdri (bottom) -> lights-off -> lights-on (top) as the card nears the front.
+				// cross-fade hdri (bottom) -> lights-off -> lights-on (top) toward the active slot.
 				card.Off.style.opacity = Mathf.Clamp01(2f - p);
 				card.On.style.opacity = Mathf.Clamp01(1f - p);
 
-				// Thicker, whiter border the closer the card is to the front (p = 0).
-				var nearness = Mathf.Clamp01(1f - Mathf.Abs(p));
-				SetBorder(card.Image, Mathf.Lerp(borderThin, borderThick, nearness),
-					Color.Lerp(new Color(1f, 1f, 1f, 0.25f), Color.white, nearness));
+				// abbreviation only shows on inactive cards.
+				card.Abbr.style.opacity = 1f - near;
 			}
+		}
+
+		private void UpdateActiveInfo()
+		{
+			if (_tables.Count == 0 || _displayedActiveIndex == _selectedIndex) {
+				return;
+			}
+			_displayedActiveIndex = _selectedIndex;
+			var table = _tables[_selectedIndex];
+			if (_title != null) {
+				_title.text = table.Title;
+			}
+			if (_titleSub != null) {
+				_titleSub.text = table.Sub;
+			}
+			if (_backglassImage != null) {
+				_shotsCache.TryGetValue(table.Path, out var shots);
+				if (shots != null && shots.Backglass != null) {
+					_backglassImage.style.backgroundImage = new StyleBackground(shots.Backglass);
+				} else {
+					_backglassImage.style.backgroundImage = StyleKeyword.None;
+				}
+			}
+		}
+
+		private float PlayfieldAspect()
+		{
+			if (_tables.Count > 0 && _shotsCache.TryGetValue(_tables[_selectedIndex].Path, out var shots) && shots != null) {
+				var tex = shots.LightsOn != null ? shots.LightsOn : (shots.LightsOff != null ? shots.LightsOff : shots.Hdri);
+				if (tex != null && tex.height > 0) {
+					return (float)tex.width / tex.height;
+				}
+			}
+			return defaultPlayfieldAspect;
+		}
+
+		private float BackglassAspect()
+		{
+			if (_tables.Count > 0 && _shotsCache.TryGetValue(_tables[_selectedIndex].Path, out var shots)
+				&& shots != null && shots.Backglass != null && shots.Backglass.height > 0) {
+				return (float)shots.Backglass.width / shots.Backglass.height;
+			}
+			return defaultBackglassAspect;
 		}
 
 		private void EnsureShots(int tableIndex)
@@ -333,6 +474,17 @@ namespace VisualPinball.Engine.Player
 			}
 		}
 
+		private static void SetRect(VisualElement element, float left, float top, float width, float height)
+		{
+			if (element == null) {
+				return;
+			}
+			element.style.left = left;
+			element.style.top = top;
+			element.style.width = width;
+			element.style.height = height;
+		}
+
 		private static void SetBorder(VisualElement element, float width, Color color)
 		{
 			element.style.borderTopWidth = width;
@@ -343,6 +495,14 @@ namespace VisualPinball.Engine.Player
 			element.style.borderBottomColor = color;
 			element.style.borderLeftColor = color;
 			element.style.borderRightColor = color;
+		}
+
+		private static void SetRadius(VisualElement element, float radius)
+		{
+			element.style.borderTopLeftRadius = radius;
+			element.style.borderTopRightRadius = radius;
+			element.style.borderBottomLeftRadius = radius;
+			element.style.borderBottomRightRadius = radius;
 		}
 
 		// ---------- halftone background ----------
@@ -364,7 +524,6 @@ namespace VisualPinball.Engine.Player
 			_bgMaterial.SetFloat("_Angle", bgAngle);
 			_bgMaterial.SetFloat("_Zoom", Mathf.Max(0.01f, bgZoom));
 			_bgMaterial.SetFloat("_EdgeAA", Mathf.Max(0.01f, bgEdgeAA));
-			_bgMaterial.SetFloat("_Contrast", Mathf.Max(0f, bgContrast));
 			_bgMaterial.SetColor("_PaperColor", bgPaperColor);
 			_bgMaterial.SetColor("_InkColor", bgInkColor);
 			_bgMaterial.SetFloat("_TexAspect", source.height > 0 ? (float)source.width / source.height : 1f);
@@ -452,20 +611,18 @@ namespace VisualPinball.Engine.Player
 			public string Path;
 			public string Title;
 			public string Sub;
-			public string Authors;
+			public string Abbreviation;
 			public bool ShotsRequested;
 		}
 
 		private sealed class Card
 		{
 			public VisualElement Root;
-			public VisualElement Image;
+			public VisualElement Inner;
 			public VisualElement Hdri;
 			public VisualElement Off;
 			public VisualElement On;
-			public Label Title;
-			public Label Sub;
-			public Label By;
+			public Label Abbr;
 			public int TableIndex = -1;
 			public bool ShotsApplied;
 		}

@@ -26,9 +26,7 @@ namespace VisualPinball.Engine.Player
 
 		private static void DestroyTexture(ref Texture2D tex)
 		{
-			if (tex) {
-				UnityEngine.Object.Destroy(tex);
-			}
+			TableScreenshotLoader.SafeDestroy(tex);
 			tex = null;
 		}
 	}
@@ -115,7 +113,7 @@ namespace VisualPinball.Engine.Player
 
 			var full = new Texture2D(2, 2, TextureFormat.RGBA32, false);
 			if (!ImageConversion.LoadImage(full, file.GetData(), markNonReadable: false)) {
-				UnityEngine.Object.Destroy(full);
+				SafeDestroy(full);
 				return null;
 			}
 
@@ -142,8 +140,21 @@ namespace VisualPinball.Engine.Player
 			result.Apply(updateMipmaps: false, makeNoLongerReadable: true);
 			RenderTexture.active = previousActive;
 			RenderTexture.ReleaseTemporary(rt);
-			UnityEngine.Object.Destroy(full);
+			SafeDestroy(full);
 			return result;
+		}
+
+		/// <summary>Destroy that works in both play mode and the editor (e.g. preview tooling).</summary>
+		internal static void SafeDestroy(UnityEngine.Object obj)
+		{
+			if (obj == null) {
+				return;
+			}
+			if (Application.isPlaying) {
+				UnityEngine.Object.Destroy(obj);
+			} else {
+				UnityEngine.Object.DestroyImmediate(obj);
+			}
 		}
 	}
 }

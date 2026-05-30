@@ -11,7 +11,6 @@ Shader "VPE/ColorHalftone"
 		_Angle ("Rotation (deg)", Float) = 45
 		_Zoom ("Zoom / cover", Float) = 4
 		_EdgeAA ("Dot Edge AA (px)", Float) = 1.5
-		_Contrast ("Contrast", Range(0, 4)) = 1
 		_PaperColor ("Paper Color", Color) = (0.91, 0.875, 0.83, 1)
 		_InkColor ("Ink Color", Color) = (0.10, 0.06, 0.09, 1)
 	}
@@ -32,7 +31,6 @@ Shader "VPE/ColorHalftone"
 			float _Angle;
 			float _Zoom;
 			float _EdgeAA;
-			float _Contrast;
 			float4 _PaperColor;
 			float4 _InkColor;
 			float _TexAspect;   // source width / height (set from script)
@@ -82,15 +80,11 @@ Shader "VPE/ColorHalftone"
 				float inside = step(0.0, suv.x) * step(suv.x, 1.0) * step(0.0, suv.y) * step(suv.y, 1.0);
 				float3 src = tex2D(_MainTex, saturate(suv)).rgb;
 
-				// --- 1) CONTRAST PASS on the source ---
-				// Tone-map in perceptual (gamma) space so contrast behaves like an image
-				// editor's (the source is linear in this HDRP project).
-				float tone = dot(LinearToGammaSpace(src), float3(0.299, 0.587, 0.114));
-				tone = saturate((tone - 0.5) * _Contrast + 0.5); // contrasted grayscale source
-				tone = lerp(1.0, tone, inside);                  // outside the image stays paper
-
-				// --- 2) HALFTONE the contrasted source (darker => bigger dot) ---
-				float ink = saturate(1.0 - tone);
+				// monochrome halftone of the source luminance, computed in perceptual (gamma)
+				// space so a dark source doesn't over-fill with ink; darker => bigger dot
+				float lum = dot(LinearToGammaSpace(src), float3(0.299, 0.587, 0.114));
+				lum = lerp(1.0, lum, inside); // outside the image stays paper
+				float ink = saturate(1.0 - lum);
 				float2 hp = rot2(i.uv * res, a);                  // dot lattice, same angle
 				float2 cell = (frac(hp / _DotSize) - 0.5) * _DotSize;
 				float dist = length(cell);
