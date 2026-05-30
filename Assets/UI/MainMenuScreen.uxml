@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+	<ui:Style src="MainMenuScreen.uss" />
+	<ui:VisualElement name="main-menu-screen" class="screen">
+		<ui:VisualElement name="top-nav" class="top-nav">
+			<ui:Label name="nav-play" class="nav-item nav-item--active" text="PLAY" />
+			<ui:Label name="nav-settings" class="nav-item" text="SETTINGS" />
+			<ui:Label name="nav-about" class="nav-item" text="ABOUT" />
+		</ui:VisualElement>
+
+		<ui:VisualElement name="carousel" class="carousel" />
+
+		<ui:Label name="status-label" class="status-label" />
+		<ui:Label name="quit-button" class="quit-button" text="QUIT" />
+	</ui:VisualElement>
+</ui:UXML>

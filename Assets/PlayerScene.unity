@@ -1240,7 +1240,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2110992119}
   - component: {fileID: 2110992118}
-  - component: {fileID: 2110992117}
+  - component: {fileID: 2110992120}
   m_Layer: 0
   m_Name: Table Select Screen
   m_TagString: Untagged
@@ -1248,23 +1248,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2110992117
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2110992116}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8054ad2f6a8259f4081206082425ce67, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::VisualPinball.Engine.Player.TableSelectScreen
-  tableSelected:
-    m_PersistentCalls:
-      m_Calls: []
-  tableParent: {fileID: 0}
-  autoLoadFirstTableOnStartup: 1
 --- !u!114 &2110992118
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1279,7 +1262,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: UnityEngine.dll::UnityEngine.UIElements.UIDocument
   m_PanelSettings: {fileID: 11400000, guid: a20282e7afcba184f85e228fdc13f108, type: 2}
   m_ParentUI: {fileID: 0}
-  sourceAsset: {fileID: 9197481963319205126, guid: 29f77bdfb5c81b945b945441598cb388, type: 3}
+  sourceAsset: {fileID: 9197481963319205126, guid: b6a920d3fae05c5428ae24a381ccb775, type: 3}
   m_SortingOrder: 0
   m_Position: 0
   m_WorldSpaceSizeMode: 1
@@ -1303,6 +1286,31 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2110992120
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2110992116}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 74371e44fa7e5a3468b6b2910adadf1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualPinball.Engine.Player.MainMenuScreen
+  tableSelected:
+    m_PersistentCalls:
+      m_Calls: []
+  tableParent: {fileID: 0}
+  testMinTableCount: 10
+  screenshotWidth: 512
+  startIndex: 0
+  leftMarginPx: 64
+  cardStepPx: 320
+  visibleCount: 6
+  scrollLerpSpeed: 10
+  borderThin: 2
+  borderThick: 7
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

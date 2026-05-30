@@ -1,0 +1,123 @@
+/* ---------- screen ---------- */
+
+.screen {
+	flex-grow: 1;
+	background-color: #34182f; /* mockup is a purple->brown gradient; USS has no gradients, so a solid mood color for now */
+	overflow: hidden;
+	-unity-font-definition: url("../Fonts/Oswald-Regular.ttf"); /* base font, inherited by all text below */
+}
+
+/* ---------- top nav ---------- */
+
+.top-nav {
+	flex-direction: row;
+	align-items: center;
+	padding: 40px 0 0 64px;
+	flex-shrink: 0;
+}
+
+.nav-item {
+	color: rgba(255, 255, 255, 0.55);
+	-unity-font-definition: url("../Fonts/Heavitas.ttf"); /* top menu */
+	-unity-font-style: normal; /* Heavitas is already heavy; no faux bold */
+	font-size: 34px;
+	letter-spacing: 2px;
+	margin-right: 34px;
+	padding: 4px 6px;
+}
+
+.nav-item--active {
+	color: #ffffff;
+	border-width: 3px;
+	border-color: #ffffff;
+	border-radius: 12px;
+	padding: 4px 18px;
+}
+
+/* ---------- carousel ---------- */
+
+.carousel {
+	flex-grow: 1;
+	position: relative;
+	margin-top: 28px;
+}
+
+/* one card per table; positioned by C# via translate */
+.card {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 300px;
+}
+
+.card-image {
+	width: 300px;
+	height: 680px;
+	border-radius: 8px;
+	overflow: hidden;
+	background-color: #000000;
+	border-width: 2px;
+	border-color: rgba(255, 255, 255, 0.25);
+}
+
+.card-layer {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background-size: 100% 100%;
+}
+
+.card-labels {
+	margin-top: 14px;
+}
+
+.card-title {
+	color: #ffffff;
+	-unity-font-definition: url("../Fonts/Oswald-Bold.ttf");
+	-unity-font-style: normal;
+	font-size: 18px;
+	white-space: normal;
+}
+
+.card-sub {
+	color: rgba(255, 255, 255, 0.8);
+	font-size: 14px;
+	margin-top: 2px;
+}
+
+.card-by {
+	color: rgba(255, 255, 255, 0.65);
+	font-size: 14px;
+	-unity-font-definition: url("../Fonts/Oswald-RegularItalic.ttf");
+	-unity-font-style: normal;
+	margin-top: 2px;
+}
+
+/* ---------- chrome ---------- */
+
+.status-label {
+	position: absolute;
+	left: 64px;
+	bottom: 28px;
+	color: rgba(255, 255, 255, 0.7);
+	font-size: 14px;
+	white-space: normal;
+}
+
+.quit-button {
+	position: absolute;
+	right: 64px;
+	bottom: 28px;
+	color: #ffffff;
+	-unity-font-definition: url("../Fonts/Oswald-Bold.ttf");
+	-unity-font-style: normal;
+	font-size: 30px;
+	letter-spacing: 2px;
+	padding: 4px 8px;
+}
+
+.quit-button:hover {
+	color: #ffd0c0;
+}

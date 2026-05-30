@@ -100,5 +100,6 @@ InitTestScene*.unity*
 
 /ProjectSettings/Packages/**
 
+/Assets/Screenshots
 /.idea/**
 AGENTS.md
