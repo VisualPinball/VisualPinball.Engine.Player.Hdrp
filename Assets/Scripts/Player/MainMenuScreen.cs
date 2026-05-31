@@ -289,10 +289,8 @@ namespace VisualPinball.Engine.Player
 			root.AddToClassList("frame");
 
 			var hdri = NewLayer();
-			var off = NewLayer();
 			var on = NewLayer();
 			root.Add(hdri);
-			root.Add(off);
 			root.Add(on);
 
 			var abbr = new Label();
@@ -304,7 +302,7 @@ namespace VisualPinball.Engine.Player
 			border.AddToClassList("frame-border");
 			root.Add(border);
 
-			return new Card { Root = root, Hdri = hdri, Off = off, On = on, Abbr = abbr, Border = border };
+			return new Card { Root = root, Hdri = hdri, On = on, Abbr = abbr, Border = border };
 		}
 
 		private static VisualElement NewLayer()
@@ -395,8 +393,8 @@ namespace VisualPinball.Engine.Player
 				SetRect(card.Root, x, contentBottom - ch, cw, ch);
 				StyleCardFrame(card);
 
-				card.Off.style.opacity = Mathf.Clamp01(2f - p);
-				card.On.style.opacity = Mathf.Clamp01(1f - p);
+				// the active card shows lights-on; every smaller preview stays on table-hdri
+				card.On.style.opacity = Mathf.Clamp01(1f - Mathf.Abs(p));
 				card.Abbr.style.opacity = 1f - Mathf.Clamp01(1f - Mathf.Abs(p)); // hidden on the active card
 			}
 		}
@@ -532,7 +530,6 @@ namespace VisualPinball.Engine.Player
 				return;
 			}
 			SetLayer(card.Hdri, shots.Hdri);
-			SetLayer(card.Off, shots.LightsOff != null ? shots.LightsOff : shots.Hdri);
 			SetLayer(card.On, shots.LightsOn != null ? shots.LightsOn : (shots.LightsOff != null ? shots.LightsOff : shots.Hdri));
 			card.ShotsApplied = true;
 		}
@@ -562,7 +559,6 @@ namespace VisualPinball.Engine.Player
 		{
 			SetRadius(card.Root, borderRadius);
 			SetRadius(card.Hdri, borderRadius);
-			SetRadius(card.Off, borderRadius);
 			SetRadius(card.On, borderRadius);
 			if (card.Abbr != null) {
 				card.Abbr.style.borderBottomLeftRadius = borderRadius;
@@ -759,7 +755,6 @@ namespace VisualPinball.Engine.Player
 		{
 			public VisualElement Root;
 			public VisualElement Hdri;
-			public VisualElement Off;
 			public VisualElement On;
 			public Label Abbr;
 			public VisualElement Border;
