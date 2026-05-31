@@ -299,7 +299,12 @@ namespace VisualPinball.Engine.Player
 			abbr.AddToClassList("card-abbr");
 			root.Add(abbr);
 
-			return new Card { Root = root, Hdri = hdri, Off = off, On = on, Abbr = abbr };
+			// border drawn as an overlay on top, so changing its width never resizes the image
+			var border = new VisualElement();
+			border.AddToClassList("frame-border");
+			root.Add(border);
+
+			return new Card { Root = root, Hdri = hdri, Off = off, On = on, Abbr = abbr, Border = border };
 		}
 
 		private static VisualElement NewLayer()
@@ -388,7 +393,7 @@ namespace VisualPinball.Engine.Player
 				EnsureShots(i);
 				ApplyShots(card, i);
 				SetRect(card.Root, x, contentBottom - ch, cw, ch);
-				StyleBorder(card.Root);
+				StyleCardFrame(card);
 
 				card.Off.style.opacity = Mathf.Clamp01(2f - p);
 				card.On.style.opacity = Mathf.Clamp01(1f - p);
@@ -458,7 +463,7 @@ namespace VisualPinball.Engine.Player
 				var bgW = bgH * BackglassAspectOf(g.DisplayedIndex);
 				g.Backglass.style.display = DisplayStyle.Flex;
 				SetRect(g.Backglass, rowLeft, contentTop, bgW, bgH);
-				StyleBorder(g.Backglass);
+				StyleBorderOnElement(g.Backglass);
 				PositionTitle(g.TitleBlock, rowLeft + bgW + gMain, contentTop, stageW, gMain);
 			} else {
 				if (g.Backglass != null) {
@@ -550,8 +555,47 @@ namespace VisualPinball.Engine.Player
 			element.style.height = height;
 		}
 
-		private void StyleBorder(VisualElement element)
+		// Playfield card: the image layers and the abbr round themselves, so nothing relies on the
+		// card's overflow clip (which was nicking the border overlay's corners). The border is a
+		// separate overlay on top, so growing its width paints over the image instead of resizing it.
+		private void StyleCardFrame(Card card)
 		{
+			SetRadius(card.Root, borderRadius);
+			SetRadius(card.Hdri, borderRadius);
+			SetRadius(card.Off, borderRadius);
+			SetRadius(card.On, borderRadius);
+			if (card.Abbr != null) {
+				card.Abbr.style.borderBottomLeftRadius = borderRadius;
+				card.Abbr.style.borderBottomRightRadius = borderRadius;
+			}
+			if (card.Border != null) {
+				card.Border.style.borderTopWidth = borderWidth;
+				card.Border.style.borderBottomWidth = borderWidth;
+				card.Border.style.borderLeftWidth = borderWidth;
+				card.Border.style.borderRightWidth = borderWidth;
+				card.Border.style.borderTopColor = bgInkColor;
+				card.Border.style.borderBottomColor = bgInkColor;
+				card.Border.style.borderLeftColor = bgInkColor;
+				card.Border.style.borderRightColor = bgInkColor;
+				SetRadius(card.Border, borderRadius);
+			}
+		}
+
+		private static void SetRadius(VisualElement element, float radius)
+		{
+			element.style.borderTopLeftRadius = radius;
+			element.style.borderTopRightRadius = radius;
+			element.style.borderBottomLeftRadius = radius;
+			element.style.borderBottomRightRadius = radius;
+		}
+
+		// Standard border drawn on the element itself: its content (the backglass image) shrinks as
+		// the border width grows, and the image clips cleanly to the border's inner rounded edge.
+		private void StyleBorderOnElement(VisualElement element)
+		{
+			if (element == null) {
+				return;
+			}
 			element.style.borderTopWidth = borderWidth;
 			element.style.borderBottomWidth = borderWidth;
 			element.style.borderLeftWidth = borderWidth;
@@ -560,10 +604,7 @@ namespace VisualPinball.Engine.Player
 			element.style.borderBottomColor = bgInkColor;
 			element.style.borderLeftColor = bgInkColor;
 			element.style.borderRightColor = bgInkColor;
-			element.style.borderTopLeftRadius = borderRadius;
-			element.style.borderTopRightRadius = borderRadius;
-			element.style.borderBottomLeftRadius = borderRadius;
-			element.style.borderBottomRightRadius = borderRadius;
+			SetRadius(element, borderRadius);
 		}
 
 		// ---------- halftone background (two sliding layers) ----------
@@ -721,6 +762,7 @@ namespace VisualPinball.Engine.Player
 			public VisualElement Off;
 			public VisualElement On;
 			public Label Abbr;
+			public VisualElement Border;
 			public int TableIndex = -1;
 			public bool ShotsApplied;
 		}

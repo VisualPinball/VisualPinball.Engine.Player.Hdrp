@@ -1305,12 +1305,12 @@ MonoBehaviour:
   testMinTableCount: 10
   screenshotWidth: 512
   startIndex: 0
-  leftMarginPx: 64
-  cardStepPx: 320
-  visibleCount: 6
+  marginMain: 48
+  marginInactive: 20
+  borderWidth: 10
+  borderRadius: 10
+  backglassHeightFraction: 0.42
   scrollLerpSpeed: 10
-  borderThin: 2
-  borderThick: 7
   halftoneShader: {fileID: 4800000, guid: 205469e3bb1e5324aa96005b6fd086bb, type: 3}
   bgDotSize: 10
   bgZoom: 10

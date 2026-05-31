@@ -67,7 +67,6 @@
 /* a positioned playfield card or the backglass; size/place/border/radius set by C# */
 .frame {
 	position: absolute;
-	overflow: hidden;
 	background-color: #000000;
 	background-size: 100% 100%;
 }
@@ -79,6 +78,15 @@
 	right: 0;
 	bottom: 0;
 	background-size: 100% 100%;
+}
+
+/* transparent overlay that only paints the border, on top of the image */
+.frame-border {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
 }
 
 /* abbreviation shown on inactive playfields (opacity driven by C#) */
