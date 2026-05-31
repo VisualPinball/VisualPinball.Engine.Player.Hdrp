@@ -56,7 +56,6 @@ namespace VisualPinball.Engine.Player
 		private InfoGroup _infoB;
 		private bool _infoCurIsA = true;
 		private Label _statusLabel;
-		private VisualElement _topSeparator;
 
 		private readonly List<TableEntry> _tables = new();
 		private readonly List<Card> _cards = new();
@@ -234,11 +233,11 @@ namespace VisualPinball.Engine.Player
 			_infoA = BindInfoGroup(root, "info-a", "backglass-a", "title-a", "title-a-text", "title-a-sub");
 			_infoB = BindInfoGroup(root, "info-b", "backglass-b", "title-b", "title-b-text", "title-b-sub");
 			_statusLabel = root.Q<Label>("status-label");
-			_topSeparator = root.Q<VisualElement>("top-separator");
 
-			// bg ink color drives the top bar and all borders
-			if (_topSeparator != null) {
-				_topSeparator.style.backgroundColor = bgInkColor;
+			// bg ink color fills the top bar; borders use it too
+			var topNav = root.Q<VisualElement>("top-nav");
+			if (topNav != null) {
+				topNav.style.backgroundColor = bgInkColor;
 			}
 			ApplyNavColor(root.Q<Label>("nav-games"), true);
 			ApplyNavColor(root.Q<Label>("nav-settings"), false);
@@ -258,7 +257,8 @@ namespace VisualPinball.Engine.Player
 		private void ApplyNavColor(Label label, bool active)
 		{
 			if (label != null) {
-				label.style.color = active ? Color.white : bgInkColor;
+				// light text on the bg-ink bar; active is full white, the rest dimmed
+				label.style.color = active ? Color.white : new Color(1f, 1f, 1f, 0.55f);
 			}
 		}
 
@@ -334,12 +334,12 @@ namespace VisualPinball.Engine.Player
 			var contentBottom = contentTop + contentH;
 
 			// backglass + title groups, anchored right of the active playfield. On a selection change
-			// the current group drops in from the top while the previous rises out the top.
+			// the current group drops in from the top while the previous exits back out the top.
 			var activeW = contentH * AspectOf(_selectedIndex);
 			var rowLeft = gMain + activeW + gMain;
 			var bgH = contentH * backglassHeightFraction;
 			var infoSlideT = 1f - Mathf.Clamp01(Mathf.Abs(_scrollOffset - _selectedIndex));
-			var infoDist = contentTop + bgH + 40f;
+			var infoDist = contentTop + bgH + 40f; // travel that clears the stage top
 			var infoCur = _infoCurIsA ? _infoA : _infoB;
 			var infoPrev = _infoCurIsA ? _infoB : _infoA;
 			LayoutInfoGroup(infoCur, rowLeft, contentTop, bgH, gMain, sw, -(1f - infoSlideT) * infoDist, true);

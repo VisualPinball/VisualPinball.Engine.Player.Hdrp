@@ -22,8 +22,9 @@
 .top-nav {
 	flex-direction: row;
 	align-items: center;
-	padding: 36px 64px 0 64px;
+	padding: 28px 64px 28px 64px;
 	flex-shrink: 0;
+	/* background-color driven by C# (bg ink color) */
 }
 
 .nav-item {
@@ -44,13 +45,6 @@
 
 .nav-quit {
 	margin-right: 0;
-}
-
-.top-separator {
-	height: 2px;
-	margin: 14px 64px 0 64px;
-	flex-shrink: 0;
-	/* background-color driven by C# (bg ink color) */
 }
 
 /* ---------- stage (content area) ---------- */
