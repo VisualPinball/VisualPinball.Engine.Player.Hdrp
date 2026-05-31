@@ -36,6 +36,10 @@ namespace VisualPinball.Engine.Player
 		[SerializeField] private float borderRadius = 10f;
 		[SerializeField, Range(0.15f, 0.85f)] private float backglassHeightFraction = 0.42f;
 		[SerializeField] private float scrollLerpSpeed = 10f;
+		[Tooltip("How fast the active table fades from hdri to lights-on.")]
+		[SerializeField] private float lightUpSpeed = 6f;
+		[Tooltip("Delay (seconds) from the start of a navigation before the lights-on blend begins.")]
+		[SerializeField] private float blendDelay = 0.3f;
 
 		[Header("Halftone background")]
 		[SerializeField] private Shader halftoneShader;
@@ -65,11 +69,13 @@ namespace VisualPinball.Engine.Player
 		private float[] _cumX = Array.Empty<float>();
 		private float[] _cardH = Array.Empty<float>();
 		private float[] _cardW = Array.Empty<float>();
+		private float[] _cardLight = Array.Empty<float>();
 
 		private int _selectedIndex;
 		private float _scrollOffset;
 		private bool _launching;
 		private int _displayedActiveIndex = -1;
+		private float _timeSinceNav;
 
 		private Material _bgMaterial;
 		private RenderTexture _rtA;
@@ -117,6 +123,7 @@ namespace VisualPinball.Engine.Player
 				return;
 			}
 			HandleInput();
+			_timeSinceNav += Time.deltaTime;
 			_scrollOffset = Mathf.Lerp(_scrollOffset, _selectedIndex, 1f - Mathf.Exp(-scrollLerpSpeed * Time.deltaTime));
 			if (Mathf.Abs(_scrollOffset - _selectedIndex) < 0.0005f) {
 				_scrollOffset = _selectedIndex;
@@ -281,6 +288,7 @@ namespace VisualPinball.Engine.Player
 			_cumX = new float[_cards.Count];
 			_cardH = new float[_cards.Count];
 			_cardW = new float[_cards.Count];
+			_cardLight = new float[_cards.Count];
 		}
 
 		private static Card MakeCard()
@@ -369,6 +377,11 @@ namespace VisualPinball.Engine.Player
 			var activeCumX = _cumX[k] + f * (_cardW[k] + gapAfterK);
 			var shift = gMain - activeCumX;
 
+			// the blend delay applies only when navigating in from the right (where we saw the unlit
+			// card slide in); coming from the left it's already lit, so no delay.
+			var canLight = _slideDir <= 0f || _timeSinceNav >= blendDelay;
+			var lightK = 1f - Mathf.Exp(-Mathf.Max(0.01f, lightUpSpeed) * Time.deltaTime);
+
 			// pass B: place + style cards
 			for (var i = 0; i < _cards.Count; i++) {
 				var card = _cards[i];
@@ -393,8 +406,10 @@ namespace VisualPinball.Engine.Player
 				SetRect(card.Root, x, contentBottom - ch, cw, ch);
 				StyleCardFrame(card);
 
-				// the active card shows lights-on; every smaller preview stays on table-hdri
-				card.On.style.opacity = Mathf.Clamp01(1f - Mathf.Abs(p));
+				// lights-on fades in on the active card after the blend delay; everything else hdri
+				var lightTarget = i == _selectedIndex && canLight ? 1f : 0f;
+				_cardLight[i] = Mathf.Lerp(_cardLight[i], lightTarget, lightK);
+				card.On.style.opacity = _cardLight[i];
 				card.Abbr.style.opacity = 1f - Mathf.Clamp01(1f - Mathf.Abs(p)); // hidden on the active card
 			}
 		}
@@ -411,7 +426,12 @@ namespace VisualPinball.Engine.Player
 				_curIsA = !_curIsA;
 				_infoCurIsA = !_infoCurIsA;
 			}
+			_timeSinceNav = 0f;
 			_displayedActiveIndex = _selectedIndex;
+			// coming from the left, the active was never on screen as an unlit card, so light it now
+			if (_slideDir < 0f && _selectedIndex < _cardLight.Length) {
+				_cardLight[_selectedIndex] = 1f;
+			}
 
 			var table = _tables[_selectedIndex];
 			var cur = _infoCurIsA ? _infoA : _infoB;
