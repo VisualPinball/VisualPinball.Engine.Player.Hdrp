@@ -29,6 +29,43 @@
 			</ui:VisualElement>
 		</ui:VisualElement>
 
+		<ui:VisualElement name="settings-screen" class="settings-screen">
+			<ui:VisualElement name="settings-panel" class="settings-panel">
+				<ui:Label class="settings-section-title" text="PERFORMANCE" />
+
+				<ui:VisualElement name="setting-texture-size" class="settings-row">
+					<ui:VisualElement class="settings-row-text">
+						<ui:Label class="settings-row-title" text="Texture Size" />
+						<ui:Label class="settings-row-desc" text="Smaller textures load faster and use less video memory. Pick Half or Quarter on older graphics cards." />
+					</ui:VisualElement>
+					<ui:VisualElement name="texture-size-options" class="settings-options" />
+				</ui:VisualElement>
+
+				<ui:VisualElement name="setting-texture-compression" class="settings-row">
+					<ui:VisualElement class="settings-row-text">
+						<ui:Label class="settings-row-title" text="Texture Compression" />
+						<ui:Label class="settings-row-desc" text="Compressed textures use a quarter of the video memory and look virtually identical. Only switch this off if you notice texture artifacts." />
+					</ui:VisualElement>
+					<ui:VisualElement name="texture-compression-options" class="settings-options" />
+				</ui:VisualElement>
+
+				<ui:Label class="settings-note" text="Changes apply the next time a table is loaded. Each table prepares its textures once with the new settings, so that load takes a bit longer." />
+			</ui:VisualElement>
+		</ui:VisualElement>
+
 		<ui:Label name="status-label" class="status-label" />
+
+		<ui:VisualElement name="loading-overlay" class="loading-overlay">
+			<ui:VisualElement name="loading-card" class="loading-card">
+				<ui:Label name="loading-title" class="loading-title" />
+				<ui:VisualElement class="loading-bar-track">
+					<ui:VisualElement name="loading-bar-fill" class="loading-bar-fill" />
+				</ui:VisualElement>
+				<ui:VisualElement class="loading-meta">
+					<ui:Label name="loading-message" class="loading-message" />
+					<ui:Label name="loading-percent" class="loading-percent" />
+				</ui:VisualElement>
+			</ui:VisualElement>
+		</ui:VisualElement>
 	</ui:VisualElement>
 </ui:UXML>

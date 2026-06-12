@@ -2,6 +2,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.UIElements;
 
 namespace VisualPinball.Engine.Player.Editor
 {
@@ -45,6 +46,44 @@ namespace VisualPinball.Engine.Player.Editor
 		// path the Enter key uses.
 		[MenuItem("VPE/Load Test/Launch T2 Direct")]
 		public static void LaunchT2Direct() => LaunchDirect("Terminator 2");
+
+		// Logs the resolved layout of the menu's top-level elements for debugging.
+		[MenuItem("VPE/Load Test/Dump Menu Layout")]
+		public static void DumpMenuLayout()
+		{
+			var menu = Object.FindFirstObjectByType<MainMenuScreen>();
+			var doc = menu ? menu.GetComponent<UnityEngine.UIElements.UIDocument>() : null;
+			var root = doc?.rootVisualElement;
+			if (root == null) {
+				Debug.LogError("LoadTestDriver: no menu root.");
+				return;
+			}
+			foreach (var name in new[] { "main-menu-screen", "top-nav", "nav-games", "stage", "settings-screen", "settings-panel", "loading-overlay", "status-label" }) {
+				var el = root.Q<UnityEngine.UIElements.VisualElement>(name);
+				Debug.Log(el == null
+					? $"LoadTestDriver: '{name}' NOT FOUND"
+					: $"LoadTestDriver: '{name}' display={el.resolvedStyle.display} layout={el.layout} childCount={el.childCount}");
+			}
+		}
+
+		// Opens the settings section as if the nav item was clicked.
+		[MenuItem("VPE/Load Test/Open Settings")]
+		public static void OpenSettings()
+		{
+			var menu = Object.FindFirstObjectByType<MainMenuScreen>();
+			if (!menu) {
+				Debug.LogError("LoadTestDriver: no MainMenuScreen in scene (is the game running?).");
+				return;
+			}
+			var method = typeof(MainMenuScreen).GetMethod("ShowSection",
+				System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+			if (method == null) {
+				Debug.LogError("LoadTestDriver: MainMenuScreen.ShowSection not found.");
+				return;
+			}
+			method.Invoke(menu, new object[] { true });
+			Debug.Log("LoadTestDriver: settings opened.");
+		}
 
 		private static void LaunchDirect(string fileNameNeedle)
 		{

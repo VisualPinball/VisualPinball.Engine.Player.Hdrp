@@ -60,6 +60,16 @@ namespace VisualPinball.Engine.Player
 		private InfoGroup _infoB;
 		private bool _infoCurIsA = true;
 		private Label _statusLabel;
+		private Label _navGames;
+		private Label _navSettings;
+		private SettingsScreen _settingsScreen;
+		private bool _settingsOpen;
+		private VisualElement _loadingOverlay;
+		private VisualElement _loadingCard;
+		private Label _loadingTitle;
+		private VisualElement _loadingBarFill;
+		private Label _loadingMessage;
+		private Label _loadingPercent;
 
 		private readonly List<TableEntry> _tables = new();
 		private readonly List<Card> _cards = new();
@@ -89,6 +99,7 @@ namespace VisualPinball.Engine.Player
 			_document = GetComponent<UIDocument>();
 			EnsurePanelSettings();
 			_config = PlayerUserConfigStore.Load();
+			_config.ApplyCookSettings();
 		}
 
 		private void Start()
@@ -122,6 +133,12 @@ namespace VisualPinball.Engine.Player
 			// While a table is importing, freeze the carousel: per-frame layout and the halftone
 			// blit would otherwise compete with the import for main-thread and GPU time.
 			if (_tables.Count == 0 || _launching) {
+				return;
+			}
+			if (_settingsOpen) {
+				// keep the halftone backdrop alive behind the settings panel
+				UpdateBackground();
+				PositionBgLayers();
 				return;
 			}
 			HandleInput();
@@ -248,19 +265,126 @@ namespace VisualPinball.Engine.Player
 			if (topNav != null) {
 				topNav.style.backgroundColor = bgInkColor;
 			}
-			ApplyNavColor(root.Q<Label>("nav-games"), true);
-			ApplyNavColor(root.Q<Label>("nav-settings"), false);
+			_navGames = root.Q<Label>("nav-games");
+			_navSettings = root.Q<Label>("nav-settings");
+			ApplyNavColor(_navGames, true);
+			ApplyNavColor(_navSettings, false);
 			ApplyNavColor(root.Q<Label>("nav-about"), false);
 			ApplyNavColor(root.Q<Label>("nav-quit"), false);
 
 			root.Q<Label>("nav-quit")?.RegisterCallback<ClickEvent>(_ => Quit());
-			root.Q<Label>("nav-settings")?.RegisterCallback<ClickEvent>(_ => SetStatus("Settings — coming soon."));
+			_navGames?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));
+			_navSettings?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: true));
 			root.Q<Label>("nav-about")?.RegisterCallback<ClickEvent>(_ => SetStatus("About — coming soon."));
+
+			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, bgPaperColor, bgInkColor);
+
+			BindLoadingOverlay(root);
 
 			if (_stage == null) {
 				Debug.LogError("MainMenuScreen UXML is missing the 'stage' element.");
 				enabled = false;
 			}
+		}
+
+		// Switches between the table carousel and the settings section. The halftone background
+		// keeps animating behind both.
+		private void ShowSection(bool settings)
+		{
+			if (_launching || _settingsOpen == settings) {
+				return;
+			}
+			_settingsOpen = settings;
+			if (settings) {
+				_settingsScreen?.Show();
+				if (_stage != null) {
+					_stage.style.display = DisplayStyle.None;
+				}
+			} else {
+				_settingsScreen?.Hide();
+				if (_stage != null) {
+					_stage.style.display = DisplayStyle.Flex;
+				}
+			}
+			ApplyNavColor(_navGames, !settings);
+			ApplyNavColor(_navSettings, settings);
+		}
+
+		private void BindLoadingOverlay(VisualElement root)
+		{
+			_loadingOverlay = root.Q<VisualElement>("loading-overlay");
+			_loadingCard = root.Q<VisualElement>("loading-card");
+			_loadingTitle = root.Q<Label>("loading-title");
+			_loadingBarFill = root.Q<VisualElement>("loading-bar-fill");
+			_loadingMessage = root.Q<Label>("loading-message");
+			_loadingPercent = root.Q<Label>("loading-percent");
+			if (_loadingOverlay == null || _loadingCard == null) {
+				return;
+			}
+
+			// theme: dimmed ink backdrop, paper card with ink border. Text/bar use a foreground
+			// that contrasts with the paper, whatever the theme (ink on light paper, white on dark).
+			var paperLuminance = 0.2126f * bgPaperColor.r + 0.7152f * bgPaperColor.g + 0.0722f * bgPaperColor.b;
+			var fg = paperLuminance > 0.5f ? bgInkColor : Color.white;
+
+			_loadingOverlay.style.backgroundColor = new Color(bgInkColor.r, bgInkColor.g, bgInkColor.b, 0.55f);
+			_loadingCard.style.backgroundColor = bgPaperColor;
+			_loadingCard.style.borderTopColor = bgInkColor;
+			_loadingCard.style.borderBottomColor = bgInkColor;
+			_loadingCard.style.borderLeftColor = bgInkColor;
+			_loadingCard.style.borderRightColor = bgInkColor;
+			if (_loadingTitle != null) {
+				_loadingTitle.style.color = fg;
+			}
+			var track = _loadingCard.Q<VisualElement>(className: "loading-bar-track");
+			if (track != null) {
+				track.style.backgroundColor = new Color(fg.r, fg.g, fg.b, 0.14f);
+			}
+			if (_loadingBarFill != null) {
+				_loadingBarFill.style.backgroundColor = fg;
+			}
+			if (_loadingMessage != null) {
+				_loadingMessage.style.color = new Color(fg.r, fg.g, fg.b, 0.7f);
+			}
+			if (_loadingPercent != null) {
+				_loadingPercent.style.color = fg;
+			}
+		}
+
+		private void ShowLoadingOverlay(string title)
+		{
+			if (_loadingOverlay == null) {
+				return;
+			}
+			if (_loadingTitle != null) {
+				_loadingTitle.text = title;
+			}
+			UpdateLoadingOverlay(new RuntimePackageLoadProgress(RuntimePackageLoadStage.OpeningPackage, 0f, "Opening package…"));
+			_loadingOverlay.style.display = DisplayStyle.Flex;
+			// add the entrance class a frame later so the USS transition plays
+			_loadingCard?.schedule.Execute(() => _loadingCard.AddToClassList("loading-card--in")).ExecuteLater(16);
+		}
+
+		private void UpdateLoadingOverlay(RuntimePackageLoadProgress progress)
+		{
+			if (_loadingBarFill != null) {
+				_loadingBarFill.style.width = Length.Percent(Mathf.Clamp01(progress.Value01) * 100f);
+			}
+			if (_loadingMessage != null && !string.IsNullOrEmpty(progress.Message)) {
+				_loadingMessage.text = progress.Message;
+			}
+			if (_loadingPercent != null) {
+				_loadingPercent.text = $"{progress.Percent}%";
+			}
+		}
+
+		private void HideLoadingOverlay()
+		{
+			if (_loadingOverlay == null) {
+				return;
+			}
+			_loadingCard?.RemoveFromClassList("loading-card--in");
+			_loadingOverlay.style.display = DisplayStyle.None;
 		}
 
 		private void ApplyNavColor(Label label, bool active)
@@ -723,10 +847,11 @@ namespace VisualPinball.Engine.Player
 			if (_launching || _tables.Count == 0) {
 				return;
 			}
-			_ = LaunchAsync(_tables[_selectedIndex].Path);
+			var table = _tables[_selectedIndex];
+			_ = LaunchAsync(table.Path, table.Title);
 		}
 
-		private async Task LaunchAsync(string path)
+		private async Task LaunchAsync(string path, string title)
 		{
 			if (!File.Exists(path)) {
 				SetStatus("Table no longer exists.");
@@ -734,18 +859,19 @@ namespace VisualPinball.Engine.Player
 			}
 
 			_launching = true;
-			SetStatus("Loading table…");
+			ShowLoadingOverlay(title);
 			try {
 				tableSelected?.Invoke(path);
 				var reader = new RuntimePackageReader(path);
-				// surface load/cook progress in the status label; the first load of a table cooks
-				// its textures and takes noticeably longer than cached loads
-				var progress = new Progress<RuntimePackageLoadProgress>(p => SetStatus(p.Message));
+				// drive the loading dialog; the first load of a table also cooks its textures
+				// ("Optimizing textures…"), which takes noticeably longer than cached loads
+				var progress = new Progress<RuntimePackageLoadProgress>(UpdateLoadingOverlay);
 				await reader.ImportIntoScene(tableParent, progress);
 				_document.rootVisualElement.style.display = DisplayStyle.None;
 				enabled = false;
 			} catch (Exception exception) {
 				Debug.LogError($"Failed to load table {path}: {exception}");
+				HideLoadingOverlay();
 				SetStatus($"Failed to load table: {exception.Message}");
 				_launching = false;
 			}

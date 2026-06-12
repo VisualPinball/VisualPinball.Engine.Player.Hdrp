@@ -125,6 +125,153 @@
 	white-space: normal;
 }
 
+/* ---------- settings ---------- */
+
+/* sits in the layout flow below the top nav, filling the area the stage normally occupies */
+.settings-screen {
+	flex-grow: 1;
+	display: none;
+	padding: 48px 64px;
+}
+
+/* paper card on the halftone background; border/colors driven by C# to match the theme */
+.settings-panel {
+	max-width: 980px;
+	padding: 40px 48px 32px 48px;
+	border-radius: 10px;
+}
+
+.settings-section-title {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 26px;
+	letter-spacing: 2px;
+	margin-bottom: 18px;
+}
+
+.settings-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 22px 0;
+	border-top-width: 1px;
+}
+
+.settings-row-text {
+	flex-shrink: 1;
+	margin-right: 48px;
+}
+
+.settings-row-title {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 24px;
+}
+
+.settings-row-desc {
+	-unity-font-definition: url("../Fonts/librefranklin-regular.ttf");
+	font-size: 16px;
+	margin-top: 6px;
+	white-space: normal;
+	max-width: 560px;
+}
+
+.settings-options {
+	flex-direction: row;
+	flex-shrink: 0;
+}
+
+/* segmented option button; colors driven by C# (paper/ink) */
+.settings-option {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 18px;
+	padding: 10px 22px;
+	margin-left: 10px;
+	border-radius: 8px;
+	border-width: 2px;
+	-unity-text-align: middle-center;
+}
+
+.settings-note {
+	-unity-font-definition: url("../Fonts/librefranklin-regular.ttf");
+	font-size: 15px;
+	margin-top: 26px;
+	white-space: normal;
+}
+
+/* ---------- loading overlay ---------- */
+
+.loading-overlay {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	/* backdrop color driven by C# (ink, translucent) */
+}
+
+/* paper card; border/colors driven by C# */
+.loading-card {
+	width: 620px;
+	padding: 36px 44px 30px 44px;
+	border-radius: 10px;
+	border-width: 2px;
+	opacity: 0;
+	translate: 0 14px;
+	transition-property: opacity, translate;
+	transition-duration: 0.25s, 0.25s;
+	transition-timing-function: ease-out, ease-out;
+}
+
+.loading-card--in {
+	opacity: 1;
+	translate: 0 0;
+}
+
+.loading-title {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 30px;
+	white-space: normal;
+}
+
+.loading-bar-track {
+	height: 10px;
+	margin-top: 24px;
+	border-radius: 5px;
+	overflow: hidden;
+	/* track color driven by C# (ink @ low alpha) */
+}
+
+.loading-bar-fill {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 0%;
+	border-radius: 5px;
+	/* fill color driven by C# (ink) */
+}
+
+.loading-meta {
+	flex-direction: row;
+	justify-content: space-between;
+	margin-top: 12px;
+}
+
+.loading-message {
+	-unity-font-definition: url("../Fonts/librefranklin-regular.ttf");
+	font-size: 16px;
+	flex-shrink: 1;
+	white-space: normal;
+}
+
+.loading-percent {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 16px;
+	margin-left: 16px;
+}
+
 /* ---------- status ---------- */
 
 .status-label {

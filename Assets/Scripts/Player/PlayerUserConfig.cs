@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using UnityEngine;
+using VisualPinball.Unity;
 
 namespace VisualPinball.Engine.Player
 {
@@ -60,7 +61,15 @@ namespace VisualPinball.Engine.Player
 	[Serializable]
 	public sealed class PlayerUserConfig
 	{
+		public const string TextureSizeFull = "full";
+		public const string TextureSizeHalf = "half";
+		public const string TextureSizeQuarter = "quarter";
+
 		public string tableFolderPath;
+
+		// Performance settings. Changing them re-prepares each table's textures on its next load.
+		public string textureSize = TextureSizeFull;
+		public bool compressTextures = true;
 
 		public static PlayerUserConfig CreateDefault()
 		{
@@ -78,6 +87,24 @@ namespace VisualPinball.Engine.Player
 			}
 
 			tableFolderPath = Environment.ExpandEnvironmentVariables(tableFolderPath.Trim());
+
+			if (textureSize != TextureSizeHalf && textureSize != TextureSizeQuarter) {
+				textureSize = TextureSizeFull;
+			}
+		}
+
+		/// <summary>
+		/// Pushes the performance settings into the texture cook. Call at startup and whenever a
+		/// setting changes; the cook's cache key includes them, so stale caches re-cook on load.
+		/// </summary>
+		public void ApplyCookSettings()
+		{
+			VpeTextureCookSettings.ResolutionDivisor = textureSize switch {
+				TextureSizeHalf => 2,
+				TextureSizeQuarter => 4,
+				_ => 1,
+			};
+			VpeTextureCookSettings.CompressTextures = compressTextures;
 		}
 	}
 }
