@@ -738,7 +738,10 @@ namespace VisualPinball.Engine.Player
 			try {
 				tableSelected?.Invoke(path);
 				var reader = new RuntimePackageReader(path);
-				await reader.ImportIntoScene(tableParent, null);
+				// surface load/cook progress in the status label; the first load of a table cooks
+				// its textures and takes noticeably longer than cached loads
+				var progress = new Progress<RuntimePackageLoadProgress>(p => SetStatus(p.Message));
+				await reader.ImportIntoScene(tableParent, progress);
 				_document.rootVisualElement.style.display = DisplayStyle.None;
 				enabled = false;
 			} catch (Exception exception) {
