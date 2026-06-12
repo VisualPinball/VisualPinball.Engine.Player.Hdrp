@@ -119,7 +119,9 @@ namespace VisualPinball.Engine.Player
 
 		private void Update()
 		{
-			if (_tables.Count == 0) {
+			// While a table is importing, freeze the carousel: per-frame layout and the halftone
+			// blit would otherwise compete with the import for main-thread and GPU time.
+			if (_tables.Count == 0 || _launching) {
 				return;
 			}
 			HandleInput();
