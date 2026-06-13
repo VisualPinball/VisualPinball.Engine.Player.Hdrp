@@ -76,7 +76,7 @@ namespace VisualPinball.Engine.Player
 			return new PlayerUserConfig {
 				tableFolderPath = Path.Combine(
 					Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-					"Visual Pinball Tables")
+					"VPE Tables")
 			};
 		}
 

@@ -18,15 +18,19 @@ namespace VisualPinball.Engine.Player
 		private readonly Color _paper;
 		private readonly Color _ink;
 		private readonly Color _fg;
+		private readonly Action _onTableFolderChanged;
 		private readonly List<(string Value, Label Button)> _sizeOptions = new();
 		private readonly List<(bool Value, Label Button)> _compressionOptions = new();
+		private TextField _folderField;
+		private Button _browseButton;
 
-		public SettingsScreen(VisualElement root, PlayerUserConfig config, Color paper, Color ink)
+		public SettingsScreen(VisualElement root, PlayerUserConfig config, Color paper, Color ink, Action onTableFolderChanged = null)
 		{
 			_root = root;
 			_config = config;
 			_paper = paper;
 			_ink = ink;
+			_onTableFolderChanged = onTableFolderChanged;
 			// text and accents must contrast against the paper card, whatever the theme: dark ink
 			// on light paper, white on a dark paper
 			var paperLuminance = 0.2126f * paper.r + 0.7152f * paper.g + 0.0722f * paper.b;
@@ -37,6 +41,7 @@ namespace VisualPinball.Engine.Player
 			}
 
 			StylePanel();
+			BuildTableFolder();
 			BuildOptions();
 			RefreshSelection();
 		}
@@ -84,6 +89,58 @@ namespace VisualPinball.Engine.Player
 			foreach (var row in _root.Query<VisualElement>(className: "settings-row").ToList()) {
 				row.style.borderTopColor = hairline;
 			}
+		}
+
+		private void BuildTableFolder()
+		{
+			_folderField = _root.Q<TextField>("tables-folder-field");
+			_browseButton = _root.Q<Button>("tables-browse-button");
+
+			if (_folderField != null) {
+				_folderField.SetValueWithoutNotify(_config?.tableFolderPath ?? string.Empty);
+				var input = _folderField.Q(className: "unity-base-text-field__input");
+				if (input != null) {
+					input.style.color = _fg;
+					input.style.backgroundColor = new Color(_fg.r, _fg.g, _fg.b, 0.08f);
+					SetBorderColor(input, new Color(_fg.r, _fg.g, _fg.b, 0.3f));
+				}
+				_folderField.RegisterCallback<KeyDownEvent>(evt => {
+					if (evt.keyCode is KeyCode.Return or KeyCode.KeypadEnter) {
+						ApplyFolder(_folderField.value);
+					}
+				});
+			}
+
+			if (_browseButton != null) {
+				_browseButton.style.backgroundColor = Color.clear;
+				_browseButton.style.color = new Color(_fg.r, _fg.g, _fg.b, 0.85f);
+				SetBorderColor(_browseButton, new Color(_fg.r, _fg.g, _fg.b, 0.4f));
+				_browseButton.style.borderTopWidth = 1f;
+				_browseButton.style.borderBottomWidth = 1f;
+				_browseButton.style.borderLeftWidth = 1f;
+				_browseButton.style.borderRightWidth = 1f;
+				_browseButton.clicked += () => {
+					if (FolderPicker.TryPick("Choose your VPE table folder", _config?.tableFolderPath, out var chosen)) {
+						ApplyFolder(chosen);
+					} else if (!FolderPicker.IsSupported && _folderField != null) {
+						// no native dialog on this platform: commit whatever's typed
+						ApplyFolder(_folderField.value);
+					}
+				};
+			}
+		}
+
+		private void ApplyFolder(string folder)
+		{
+			if (_config == null) {
+				return;
+			}
+			_config.tableFolderPath = folder ?? string.Empty;
+			PlayerUserConfigStore.Save(_config);
+			if (_folderField != null) {
+				_folderField.SetValueWithoutNotify(_config.tableFolderPath);
+			}
+			_onTableFolderChanged?.Invoke();
 		}
 
 		private void BuildOptions()

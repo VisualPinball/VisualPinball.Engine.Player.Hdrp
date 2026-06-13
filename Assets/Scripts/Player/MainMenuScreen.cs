@@ -70,6 +70,13 @@ namespace VisualPinball.Engine.Player
 		private VisualElement _loadingBarFill;
 		private Label _loadingMessage;
 		private Label _loadingPercent;
+		private VisualElement _emptyState;
+		private Label _emptyTitle;
+		private Label _emptyMessage;
+		private TextField _emptyPathField;
+		private Button _emptyChooseButton;
+		private Button _emptyReloadButton;
+		private Label _emptyNote;
 
 		private readonly List<TableEntry> _tables = new();
 		private readonly List<Card> _cards = new();
@@ -105,13 +112,29 @@ namespace VisualPinball.Engine.Player
 		private void Start()
 		{
 			BindDocument();
+			RefreshTables();
+		}
+
+		// Reloads the table list from the configured folder and rebuilds the carousel. Safe to call
+		// again after the table folder changes (empty-state / settings).
+		private void RefreshTables()
+		{
+			foreach (var shots in _shotsCache.Values) {
+				shots?.Dispose();
+			}
+			_shotsCache.Clear();
+			_displayedActiveIndex = -1;
+
 			LoadTables();
 			BuildCards();
 			_selectedIndex = _tables.Count > 0 ? Mathf.Clamp(startIndex, 0, _tables.Count - 1) : 0;
 			_scrollOffset = _selectedIndex;
-			Layout();
-			UpdateBackground();
-			PositionBgLayers();
+			UpdateEmptyState();
+			if (_tables.Count > 0) {
+				Layout();
+				UpdateBackground();
+				PositionBgLayers();
+			}
 		}
 
 		private void OnDestroy()
@@ -197,9 +220,7 @@ namespace VisualPinball.Engine.Player
 			}
 
 			if (real.Count == 0) {
-				SetStatus(string.IsNullOrWhiteSpace(folder)
-					? "No table folder configured."
-					: $"No .vpe tables found in {folder}.");
+				// Messaging is handled by the empty-state panel (UpdateEmptyState).
 				return;
 			}
 
@@ -208,7 +229,6 @@ namespace VisualPinball.Engine.Player
 			for (var i = 0; _tables.Count < testMinTableCount; i++) {
 				_tables.Add(real[i % real.Count]);
 			}
-			SetStatus(string.Empty);
 		}
 
 		private static TableEntry BuildEntry(FileInfo file, VpeTableMetadataSummary meta)
@@ -277,9 +297,10 @@ namespace VisualPinball.Engine.Player
 			_navSettings?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: true));
 			root.Q<Label>("nav-about")?.RegisterCallback<ClickEvent>(_ => SetStatus("About — coming soon."));
 
-			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, bgPaperColor, bgInkColor);
+			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, bgPaperColor, bgInkColor, RefreshTables);
 
 			BindLoadingOverlay(root);
+			BindEmptyState(root);
 
 			if (_stage == null) {
 				Debug.LogError("MainMenuScreen UXML is missing the 'stage' element.");
@@ -300,14 +321,178 @@ namespace VisualPinball.Engine.Player
 				if (_stage != null) {
 					_stage.style.display = DisplayStyle.None;
 				}
+				if (_emptyState != null) {
+					_emptyState.style.display = DisplayStyle.None;
+				}
 			} else {
 				_settingsScreen?.Hide();
 				if (_stage != null) {
 					_stage.style.display = DisplayStyle.Flex;
 				}
+				// re-show the empty state if there are still no tables
+				UpdateEmptyState();
 			}
 			ApplyNavColor(_navGames, !settings);
 			ApplyNavColor(_navSettings, settings);
+		}
+
+		// ---------- empty state ----------
+
+		private void BindEmptyState(VisualElement root)
+		{
+			_emptyState = root.Q<VisualElement>("empty-state");
+			_emptyTitle = root.Q<Label>("empty-title");
+			_emptyMessage = root.Q<Label>("empty-message");
+			_emptyPathField = root.Q<TextField>("empty-path-field");
+			_emptyChooseButton = root.Q<Button>("empty-choose-button");
+			_emptyReloadButton = root.Q<Button>("empty-reload-button");
+			_emptyNote = root.Q<Label>("empty-note");
+			if (_emptyState == null) {
+				return;
+			}
+
+			var fg = ForegroundColor();
+			var card = _emptyState.Q<VisualElement>("empty-card");
+			if (card != null) {
+				card.style.backgroundColor = bgPaperColor;
+				SetBorderColor(card, bgInkColor);
+			}
+			if (_emptyTitle != null) {
+				_emptyTitle.style.color = fg;
+			}
+			if (_emptyMessage != null) {
+				_emptyMessage.style.color = new Color(fg.r, fg.g, fg.b, 0.78f);
+			}
+			if (_emptyNote != null) {
+				_emptyNote.style.color = new Color(fg.r, fg.g, fg.b, 0.6f);
+			}
+			StyleActionButton(_emptyChooseButton, fg, primary: true);
+			StyleActionButton(_emptyReloadButton, fg, primary: false);
+			StyleTextField(_emptyPathField, fg);
+
+			if (_emptyPathField != null) {
+				_emptyPathField.RegisterCallback<KeyDownEvent>(evt => {
+					if (evt.keyCode is KeyCode.Return or KeyCode.KeypadEnter) {
+						ApplyChosenFolder(_emptyPathField.value);
+					}
+				});
+			}
+			if (_emptyChooseButton != null) {
+				_emptyChooseButton.clicked += ChooseTableFolder;
+				_emptyChooseButton.style.display = FolderPicker.IsSupported ? DisplayStyle.Flex : DisplayStyle.None;
+			}
+			if (_emptyReloadButton != null) {
+				_emptyReloadButton.clicked += () => ApplyChosenFolder(
+					_emptyPathField != null ? _emptyPathField.value : _config?.tableFolderPath);
+			}
+		}
+
+		// Shows the empty-state panel with a folder-aware message when no tables are present,
+		// hides it otherwise.
+		private void UpdateEmptyState()
+		{
+			if (_emptyState == null) {
+				return;
+			}
+			if (_tables.Count > 0) {
+				_emptyState.style.display = DisplayStyle.None;
+				return;
+			}
+			if (_settingsOpen) {
+				_emptyState.style.display = DisplayStyle.None;
+				return;
+			}
+
+			var folder = _config?.tableFolderPath;
+			string title;
+			string message;
+			if (string.IsNullOrWhiteSpace(folder)) {
+				title = "No table folder set";
+				message = "Choose the folder where your .vpe tables live to get started.";
+			} else if (!Directory.Exists(folder)) {
+				title = "Table folder not found";
+				message = $"This folder doesn't exist:\n{folder}";
+			} else {
+				title = "No tables here yet";
+				message = $"No .vpe tables in:\n{folder}";
+			}
+			if (_emptyTitle != null) {
+				_emptyTitle.text = title;
+			}
+			if (_emptyMessage != null) {
+				_emptyMessage.text = message;
+			}
+			if (_emptyPathField != null) {
+				_emptyPathField.SetValueWithoutNotify(folder ?? string.Empty);
+			}
+			SetStatus(string.Empty);
+			_emptyState.style.display = DisplayStyle.Flex;
+		}
+
+		private void ChooseTableFolder()
+		{
+			if (FolderPicker.TryPick("Choose your VPE table folder", _config?.tableFolderPath, out var chosen)) {
+				ApplyChosenFolder(chosen);
+			}
+		}
+
+		private void ApplyChosenFolder(string folder)
+		{
+			if (_config == null) {
+				return;
+			}
+			_config.tableFolderPath = folder ?? string.Empty;
+			PlayerUserConfigStore.Save(_config);
+			RefreshTables();
+		}
+
+		private Color ForegroundColor()
+		{
+			// contrast against the paper card, whatever the theme: ink on light paper, white on dark
+			var paperLuminance = 0.2126f * bgPaperColor.r + 0.7152f * bgPaperColor.g + 0.0722f * bgPaperColor.b;
+			return paperLuminance > 0.5f ? bgInkColor : Color.white;
+		}
+
+		private void StyleActionButton(Button button, Color fg, bool primary)
+		{
+			if (button == null) {
+				return;
+			}
+			if (primary) {
+				button.style.backgroundColor = fg;
+				button.style.color = bgPaperColor;
+				SetBorderColor(button, fg);
+			} else {
+				button.style.backgroundColor = Color.clear;
+				button.style.color = new Color(fg.r, fg.g, fg.b, 0.85f);
+				SetBorderColor(button, new Color(fg.r, fg.g, fg.b, 0.4f));
+			}
+		}
+
+		private static void StyleTextField(TextField field, Color fg)
+		{
+			if (field == null) {
+				return;
+			}
+			// The runtime TextField wraps an inner input element; theme that so the field reads on
+			// the paper card instead of the default dark runtime theme.
+			var input = field.Q(className: "unity-base-text-field__input");
+			if (input != null) {
+				input.style.color = fg;
+				input.style.backgroundColor = new Color(fg.r, fg.g, fg.b, 0.08f);
+				input.style.borderTopColor = new Color(fg.r, fg.g, fg.b, 0.35f);
+				input.style.borderBottomColor = new Color(fg.r, fg.g, fg.b, 0.35f);
+				input.style.borderLeftColor = new Color(fg.r, fg.g, fg.b, 0.35f);
+				input.style.borderRightColor = new Color(fg.r, fg.g, fg.b, 0.35f);
+			}
+		}
+
+		private static void SetBorderColor(VisualElement element, Color color)
+		{
+			element.style.borderTopColor = color;
+			element.style.borderBottomColor = color;
+			element.style.borderLeftColor = color;
+			element.style.borderRightColor = color;
 		}
 
 		private void BindLoadingOverlay(VisualElement root)

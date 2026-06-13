@@ -31,7 +31,20 @@
 
 		<ui:VisualElement name="settings-screen" class="settings-screen">
 			<ui:VisualElement name="settings-panel" class="settings-panel">
-				<ui:Label class="settings-section-title" text="PERFORMANCE" />
+				<ui:Label class="settings-section-title" text="TABLES" />
+
+				<ui:VisualElement name="setting-table-folder" class="settings-row">
+					<ui:VisualElement class="settings-row-text">
+						<ui:Label class="settings-row-title" text="Table Folder" />
+						<ui:Label class="settings-row-desc" text="The folder the player scans for .vpe tables." />
+					</ui:VisualElement>
+					<ui:VisualElement class="settings-folder">
+						<ui:TextField name="tables-folder-field" class="settings-folder-field" />
+						<ui:Button name="tables-browse-button" class="settings-folder-button" text="Browse…" />
+					</ui:VisualElement>
+				</ui:VisualElement>
+
+				<ui:Label class="settings-section-title settings-section-title--spaced" text="PERFORMANCE" />
 
 				<ui:VisualElement name="setting-texture-size" class="settings-row">
 					<ui:VisualElement class="settings-row-text">
@@ -50,6 +63,19 @@
 				</ui:VisualElement>
 
 				<ui:Label class="settings-note" text="Changes apply the next time a table is loaded. Each table prepares its textures once with the new settings, so that load takes a bit longer." />
+			</ui:VisualElement>
+		</ui:VisualElement>
+
+		<ui:VisualElement name="empty-state" class="empty-state">
+			<ui:VisualElement name="empty-card" class="empty-card">
+				<ui:Label name="empty-title" class="empty-title" text="No tables found" />
+				<ui:Label name="empty-message" class="empty-message" />
+				<ui:VisualElement name="empty-path-row" class="empty-path-row">
+					<ui:TextField name="empty-path-field" class="empty-path-field" />
+					<ui:Button name="empty-reload-button" class="empty-button empty-button--secondary" text="Reload" />
+				</ui:VisualElement>
+				<ui:Button name="empty-choose-button" class="empty-button empty-button--primary" text="Choose Table Folder…" />
+				<ui:Label name="empty-note" class="empty-note" text="Put your .vpe tables in this folder, or pick another." />
 			</ui:VisualElement>
 		</ui:VisualElement>
 

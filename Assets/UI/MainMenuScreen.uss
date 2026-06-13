@@ -272,6 +272,107 @@
 	margin-left: 16px;
 }
 
+/* ---------- empty state (no tables) ---------- */
+
+.empty-state {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+}
+
+/* paper card; colors/border driven by C# (same theme as the loading card) */
+.empty-card {
+	width: 620px;
+	padding: 40px 44px 34px 44px;
+	border-radius: 10px;
+	border-width: 2px;
+	align-items: stretch;
+}
+
+.empty-title {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 30px;
+	white-space: normal;
+}
+
+.empty-message {
+	-unity-font-definition: url("../Fonts/librefranklin-regular.ttf");
+	font-size: 16px;
+	margin-top: 12px;
+	white-space: normal;
+}
+
+.empty-path-row {
+	flex-direction: row;
+	align-items: center;
+	margin-top: 22px;
+}
+
+.empty-path-field {
+	flex-grow: 1;
+	margin-right: 10px;
+	margin-bottom: 0;
+}
+
+.empty-button {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 15px;
+	padding: 9px 18px;
+	border-radius: 8px;
+	border-width: 1px;
+	-unity-text-align: middle-center;
+}
+
+.empty-button--primary {
+	margin-top: 16px;
+}
+
+.empty-button--secondary {
+	flex-shrink: 0;
+}
+
+.empty-note {
+	-unity-font-definition: url("../Fonts/librefranklin-regular.ttf");
+	font-size: 13px;
+	margin-top: 14px;
+	white-space: normal;
+}
+
+/* ---------- settings: table folder ---------- */
+
+.settings-section-title--spaced {
+	margin-top: 28px;
+}
+
+.settings-folder {
+	flex-direction: row;
+	align-items: center;
+	flex-grow: 1;
+	flex-shrink: 1;
+	max-width: 60%;
+}
+
+.settings-folder-field {
+	flex-grow: 1;
+	margin-right: 10px;
+	margin-bottom: 0;
+}
+
+.settings-folder-button {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 14px;
+	padding: 7px 14px;
+	border-radius: 8px;
+	border-width: 1px;
+	flex-shrink: 0;
+	-unity-text-align: middle-center;
+}
+
 /* ---------- status ---------- */
 
 .status-label {
