@@ -52,6 +52,30 @@ namespace VisualPinball.Engine.Player
 		[SerializeField] private Color bgPaperColor = new(0.91f, 0.875f, 0.83f, 1f);
 		[SerializeField] private Color bgInkColor = new(0.10f, 0.06f, 0.09f, 1f);
 
+		[Header("Menu UI Style (live-tweakable in Play mode)")]
+		[SerializeField] private Color cardPaperColor = new(0.93f, 0.90f, 0.83f);
+		[SerializeField] private Color accentColor = new(1f, 0.40f, 0f);
+		[SerializeField] private Color buttonTextColor = new(0.98f, 0.97f, 0.94f);
+		[SerializeField] private Color arrowColor = new(0.92f, 0.90f, 0.84f);
+		[SerializeField] private float buttonRoughness = 1.2f;
+		[SerializeField] private float buttonWave = 18f;
+		[SerializeField] private float buttonRadius = 6f;
+		[SerializeField] private float panelRoughness = 2f;
+		[SerializeField] private float panelWave = 40f;
+		[SerializeField] private float panelBorder = 2.5f;
+		[SerializeField] private float panelRadius = 6f;
+		[SerializeField] private float separatorThickness = 2.5f;
+		[SerializeField] private float separatorRoughness = 1.2f;
+		[SerializeField] private float arrowRoughness = 2f;
+		[SerializeField] private float tabAnimSeconds = 0.28f;
+
+		private readonly MenuInkStyle _inkStyle = new();
+		private readonly Dictionary<Label, bool> _navSelected = new();
+		private readonly List<Label> _navInkButtons = new();
+		private Label _backArrow;
+		private VisualElement _topNav;
+		private int _styleHash = int.MinValue;
+
 		private UIDocument _document;
 		private PlayerUserConfig _config;
 		private VisualElement _screen;
@@ -160,16 +184,13 @@ namespace VisualPinball.Engine.Player
 				UnityEngine.Object.Destroy(_bgMaterial);
 				_bgMaterial = null;
 			}
-			foreach (var btn in _navButtons.Values) {
-				DestroyTex(ref btn.Active);
-				DestroyTex(ref btn.Inactive);
-			}
-			_navButtons.Clear();
-			DestroyTex(ref _arrowTex);
 		}
 
 		private void Update()
 		{
+			// pick up any live edits to the menu UI style fields (cheap; guarded by a hash)
+			ApplyInkStyle(initial: false);
+
 			// While a table is importing, freeze the carousel: per-frame layout and the halftone
 			// blit would otherwise compete with the import for main-thread and GPU time.
 			if (_tables.Count == 0 || _launching) {
@@ -298,6 +319,7 @@ namespace VisualPinball.Engine.Player
 			_statusLabel = root.Q<Label>("status-label");
 
 			// no solid top bar anymore — the nav items are ink buttons sitting on the halftone
+			ApplyInkStyle(initial: true);
 			var topNav = root.Q<VisualElement>("top-nav");
 			if (topNav != null) {
 				topNav.style.backgroundColor = Color.clear;
@@ -308,13 +330,14 @@ namespace VisualPinball.Engine.Player
 			StyleNavButton(_navSettings, active: false);
 			StyleNavButton(root.Q<Label>("nav-about"), active: false);
 			StyleNavButton(root.Q<Label>("nav-quit"), active: false);
+			RegisterNavContainer(topNav);
 
 			root.Q<Label>("nav-quit")?.RegisterCallback<ClickEvent>(_ => Quit());
 			_navGames?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));
 			_navSettings?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: true));
 			root.Q<Label>("nav-about")?.RegisterCallback<ClickEvent>(_ => SetStatus("About — coming soon."));
 
-			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, bgPaperColor, bgInkColor, RefreshTables);
+			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, _inkStyle, RefreshTables);
 			// up-arrow returns from settings to the carousel
 			var backArrow = root.Q<Label>("settings-back-arrow");
 			backArrow?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));
@@ -593,97 +616,131 @@ namespace VisualPinball.Engine.Player
 			_loadingOverlay.style.display = DisplayStyle.None;
 		}
 
-		// ---------- top nav ink buttons (same style as the settings tabs, no tray) ----------
+		// ---------- top nav ink buttons (Painter2D, same style as the settings tabs) ----------
 
-		private static readonly Color NavAccent = new(1f, 0.40f, 0f); // #ff6600
-		private static readonly Color NavText = new(0.98f, 0.97f, 0.94f);
-		private static readonly Color ArrowColor = new(0.92f, 0.90f, 0.84f); // light, reads on the dark backdrop
-		private readonly Dictionary<Label, NavButton> _navButtons = new();
-		private Texture2D _arrowTex;
-
-		private sealed class NavButton
-		{
-			public Texture2D Active;
-			public Texture2D Inactive;
-			public int W, H;
-			public bool IsActive;
-		}
-
-		// Turns a nav label into an ink button whose fill swaps navy -> orange when active. Textures are
-		// generated to the label's exact size (and regenerated on resize); the label keeps white text.
+		// Turns a nav label into an ink button: transparent bg, white text, and a wavy ink fill drawn
+		// behind the text via generateVisualContent. Active -> accent fill, otherwise the halftone ink.
 		private void StyleNavButton(Label label, bool active)
 		{
 			if (label == null) {
 				return;
 			}
 			label.style.backgroundColor = Color.clear;
-			label.style.color = NavText;
+			label.style.color = _inkStyle.ButtonText;
 			label.style.borderTopWidth = 0f;
 			label.style.borderBottomWidth = 0f;
 			label.style.borderLeftWidth = 0f;
 			label.style.borderRightWidth = 0f;
-			var btn = new NavButton { IsActive = active };
-			_navButtons[label] = btn;
-			label.RegisterCallback<GeometryChangedEvent>(evt => {
-				var w = Mathf.RoundToInt(evt.newRect.width);
-				var h = Mathf.RoundToInt(evt.newRect.height);
-				if (w < 4 || h < 4 || (w == btn.W && h == btn.H && btn.Active != null)) {
-					return;
+			label.AddToClassList("ink-btn");
+			_navSelected[label] = active;
+			_navInkButtons.Add(label);
+		}
+
+		// Draws each nav ink-button's wavy fill behind its text (the bar's content renders under children).
+		private void RegisterNavContainer(VisualElement topNav)
+		{
+			if (topNav == null) {
+				return;
+			}
+			_topNav = topNav;
+			topNav.generateVisualContent += mgc => {
+				foreach (var child in topNav.Children()) {
+					if (child is not Label label || !label.ClassListContains("ink-btn")) {
+						continue;
+					}
+					var r = label.layout;
+					if (r.width < 2f || r.height < 2f) {
+						continue;
+					}
+					var fill = _navSelected.TryGetValue(label, out var sel) && sel ? _inkStyle.Accent : _inkStyle.Ink;
+					var seed = label.text != null ? label.text.GetHashCode() : 1;
+					InkPainter.Button(mgc, r, fill, _inkStyle.ButtonRough, _inkStyle.ButtonWave, _inkStyle.ButtonRadius, seed);
 				}
-				btn.W = w;
-				btn.H = h;
-				var seed = label.text != null ? label.text.GetHashCode() : 0;
-				DestroyTex(ref btn.Active);
-				DestroyTex(ref btn.Inactive);
-				btn.Active = HandDrawnInk.Button(w, h, NavAccent, NavAccent, seed);
-				btn.Inactive = HandDrawnInk.Button(w, h, bgInkColor, bgInkColor, seed ^ 0x5f3a);
-				ApplyNavButton(label, btn);
-			});
+			};
 		}
 
 		private void SetNavActive(Label label, bool active)
 		{
-			if (label != null && _navButtons.TryGetValue(label, out var btn)) {
-				btn.IsActive = active;
-				ApplyNavButton(label, btn);
+			if (label != null && _navSelected.ContainsKey(label)) {
+				_navSelected[label] = active;
+				_topNav?.MarkDirtyRepaint();
 			}
 		}
 
-		private static void ApplyNavButton(Label label, NavButton btn)
-		{
-			var tex = btn.IsActive ? btn.Active : btn.Inactive;
-			if (tex != null) {
-				label.style.backgroundImage = new StyleBackground(tex);
-			}
-			label.style.color = NavText;
-		}
-
-		// Draws the back up-arrow as a chunky hand-drawn ink shape (light, so it reads on the dark
-		// backdrop). Fixed size in USS, so it generates once.
+		// Draws the back up-arrow as a chunky hand-drawn ink shape (light, so it reads on the dark backdrop).
 		private void RegisterArrow(Label arrow)
 		{
 			if (arrow == null) {
 				return;
 			}
+			_backArrow = arrow;
 			arrow.text = string.Empty;
 			arrow.style.backgroundColor = Color.clear;
-			arrow.RegisterCallback<GeometryChangedEvent>(evt => {
-				var w = Mathf.RoundToInt(evt.newRect.width);
-				var h = Mathf.RoundToInt(evt.newRect.height);
-				if (w < 8 || h < 8 || _arrowTex != null) {
+			arrow.generateVisualContent += mgc => {
+				var r = new Rect(0f, 0f, arrow.layout.width, arrow.layout.height);
+				if (r.width < 8f || r.height < 8f) {
 					return;
 				}
-				_arrowTex = HandDrawnInk.Arrow(w, h, ArrowColor, 4242);
-				arrow.style.backgroundImage = new StyleBackground(_arrowTex);
-			});
+				InkPainter.Arrow(mgc, r, _inkStyle.ArrowColor, _inkStyle.ArrowRough, 4242);
+			};
 		}
 
-		private static void DestroyTex(ref Texture2D tex)
+		// Rebuilds the ink style from the serialized fields; when not the initial build, repaints
+		// everything if anything changed so the Inspector knobs retune the UI live in Play mode.
+		private void ApplyInkStyle(bool initial)
 		{
-			if (tex != null) {
-				UnityEngine.Object.Destroy(tex);
-				tex = null;
+			var hash = ComputeStyleHash();
+			if (!initial && hash == _styleHash) {
+				return;
 			}
+			_styleHash = hash;
+			_inkStyle.Paper = cardPaperColor;
+			_inkStyle.Ink = bgInkColor;
+			_inkStyle.Accent = accentColor;
+			_inkStyle.ButtonText = buttonTextColor;
+			_inkStyle.ArrowColor = arrowColor;
+			_inkStyle.ButtonRough = buttonRoughness;
+			_inkStyle.ButtonWave = buttonWave;
+			_inkStyle.ButtonRadius = buttonRadius;
+			_inkStyle.PanelRough = panelRoughness;
+			_inkStyle.PanelWave = panelWave;
+			_inkStyle.PanelBorder = panelBorder;
+			_inkStyle.PanelRadius = panelRadius;
+			_inkStyle.SeparatorThickness = separatorThickness;
+			_inkStyle.SeparatorRough = separatorRoughness;
+			_inkStyle.ArrowRough = arrowRoughness;
+			_inkStyle.TabAnimSeconds = tabAnimSeconds;
+			if (initial) {
+				return;
+			}
+			foreach (var label in _navInkButtons) {
+				label.style.color = buttonTextColor;
+			}
+			_topNav?.MarkDirtyRepaint();
+			_backArrow?.MarkDirtyRepaint();
+			_settingsScreen?.Repaint();
+		}
+
+		private int ComputeStyleHash()
+		{
+			var h = new HashCode();
+			h.Add(cardPaperColor);
+			h.Add(bgInkColor);
+			h.Add(accentColor);
+			h.Add(buttonTextColor);
+			h.Add(arrowColor);
+			h.Add(buttonRoughness);
+			h.Add(buttonWave);
+			h.Add(buttonRadius);
+			h.Add(panelRoughness);
+			h.Add(panelWave);
+			h.Add(panelBorder);
+			h.Add(panelRadius);
+			h.Add(separatorThickness);
+			h.Add(separatorRoughness);
+			h.Add(arrowRoughness);
+			h.Add(tabAnimSeconds);
+			return h.ToHashCode();
 		}
 
 		private void BuildCards()
