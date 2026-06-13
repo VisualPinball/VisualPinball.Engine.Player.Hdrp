@@ -27,12 +27,14 @@
 	/* background-color driven by C# (bg ink color) */
 }
 
+/* top nav items are ink buttons (texture from C#), same style as the section tabs, no tray */
 .nav-item {
-	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
 	font-size: 30px;
-	letter-spacing: 1px;
-	margin-right: 40px;
-	/* color is driven by C# (bg ink color; active = white) */
+	padding: 12px 30px;
+	margin-right: 16px;
+	background-size: 100% 100%;
+	-unity-text-align: middle-center;
 }
 
 .nav-item--active {
@@ -131,14 +133,71 @@
 .settings-screen {
 	flex-grow: 1;
 	display: none;
-	padding: 48px 64px;
+	padding: 32px 64px;
 }
 
-/* paper card on the halftone background; border/colors driven by C# to match the theme */
+/* hand-drawn up-arrow for back-navigation (texture from C#), top-left over the dark backdrop */
+.settings-back-arrow {
+	width: 58px;
+	height: 66px;
+	margin-bottom: 14px;
+	margin-left: 2px;
+	align-self: flex-start;
+	background-size: 100% 100%;
+}
+
+/* paper card on the halftone background; a hand-drawn ink texture (built in C#) is the background.
+   Two columns: a left tab rail and the active tab's content. */
 .settings-panel {
-	max-width: 980px;
-	padding: 40px 48px 32px 48px;
-	border-radius: 10px;
+	max-width: 1240px;
+	height: 600px;
+	padding: 40px 48px;
+	flex-direction: row;
+	background-size: 100% 100%;
+}
+
+/* left rail: the section tabs, stacked vertically */
+.settings-nav {
+	flex-direction: column;
+	width: 230px;
+	flex-shrink: 0;
+	margin-right: 44px;
+}
+
+/* right column: the active tab's content (the two tab panels overlap and cross-animate) */
+.settings-content {
+	flex-grow: 1;
+	position: relative;
+	overflow: hidden;
+}
+
+/* hand-drawn separator line (texture from C#) between rows */
+.settings-sep {
+	height: 9px;
+	margin-top: 2px;
+	margin-bottom: 2px;
+	background-size: 100% 100%;
+}
+
+.settings-tab {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 22px;
+	padding: 15px 22px;
+	margin-bottom: 14px;
+	background-size: 100% 100%;
+	-unity-text-align: middle-center;
+}
+
+.settings-tab-content {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	bottom: 0;
+	padding-top: 2px;
+	transition-property: translate;
+	transition-duration: 0.28s;
+	transition-timing-function: ease-in-out;
 }
 
 .settings-section-title {
@@ -152,8 +211,7 @@
 	flex-direction: row;
 	align-items: center;
 	justify-content: space-between;
-	padding: 22px 0;
-	border-top-width: 1px;
+	padding: 20px 0;
 }
 
 .settings-row-text {
@@ -168,8 +226,8 @@
 
 .settings-row-desc {
 	-unity-font-definition: url("../Fonts/librefranklin-regular.ttf");
-	font-size: 16px;
-	margin-top: 6px;
+	font-size: 18px;
+	margin-top: 7px;
 	white-space: normal;
 	max-width: 560px;
 }
@@ -179,14 +237,13 @@
 	flex-shrink: 0;
 }
 
-/* segmented option button; colors driven by C# (paper/ink) */
+/* segmented option button; a hand-drawn ink texture (built in C#) is the background */
 .settings-option {
 	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
-	font-size: 18px;
-	padding: 10px 22px;
-	margin-left: 10px;
-	border-radius: 8px;
-	border-width: 2px;
+	font-size: 19px;
+	padding: 13px 30px;
+	margin-left: 18px;
+	background-size: 100% 100%;
 	-unity-text-align: middle-center;
 }
 
@@ -365,12 +422,17 @@
 
 .settings-folder-button {
 	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
-	font-size: 14px;
-	padding: 7px 14px;
-	border-radius: 8px;
-	border-width: 1px;
+	font-size: 16px;
+	padding: 13px 28px;
 	flex-shrink: 0;
+	background-size: 100% 100%;
 	-unity-text-align: middle-center;
+}
+
+/* drawn ink box behind the table-folder input (texture built in C#) */
+.settings-folder-field .unity-base-text-field__input {
+	background-size: 100% 100%;
+	padding: 6px 10px;
 }
 
 /* ---------- status ---------- */

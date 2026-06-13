@@ -30,39 +30,55 @@
 		</ui:VisualElement>
 
 		<ui:VisualElement name="settings-screen" class="settings-screen">
+			<ui:Label name="settings-back-arrow" class="settings-back-arrow" text="↑" />
 			<ui:VisualElement name="settings-panel" class="settings-panel">
-				<ui:Label class="settings-section-title" text="TABLES" />
-
-				<ui:VisualElement name="setting-table-folder" class="settings-row">
-					<ui:VisualElement class="settings-row-text">
-						<ui:Label class="settings-row-title" text="Table Folder" />
-						<ui:Label class="settings-row-desc" text="The folder the player scans for .vpe tables." />
-					</ui:VisualElement>
-					<ui:VisualElement class="settings-folder">
-						<ui:TextField name="tables-folder-field" class="settings-folder-field" />
-						<ui:Button name="tables-browse-button" class="settings-folder-button" text="Browse…" />
-					</ui:VisualElement>
+				<ui:VisualElement name="settings-nav" class="settings-nav">
+					<ui:Label name="tab-folders" class="settings-tab" text="Folders" />
+					<ui:Label name="tab-performance" class="settings-tab" text="Performance" />
 				</ui:VisualElement>
 
-				<ui:Label class="settings-section-title settings-section-title--spaced" text="PERFORMANCE" />
-
-				<ui:VisualElement name="setting-texture-size" class="settings-row">
-					<ui:VisualElement class="settings-row-text">
-						<ui:Label class="settings-row-title" text="Texture Size" />
-						<ui:Label class="settings-row-desc" text="Smaller textures load faster and use less video memory. Pick Half or Quarter on older graphics cards." />
+				<ui:VisualElement name="settings-content" class="settings-content">
+					<ui:VisualElement name="tab-content-folders" class="settings-tab-content">
+						<ui:VisualElement name="setting-table-folder" class="settings-row settings-row--first">
+							<ui:VisualElement class="settings-row-text">
+								<ui:Label class="settings-row-title" text="Table Folder" />
+								<ui:Label class="settings-row-desc" text="The folder the player scans for .vpe tables." />
+							</ui:VisualElement>
+							<ui:VisualElement class="settings-folder">
+								<ui:TextField name="tables-folder-field" class="settings-folder-field" />
+								<ui:Button name="tables-browse-button" class="settings-folder-button" text="Browse…" />
+							</ui:VisualElement>
+						</ui:VisualElement>
 					</ui:VisualElement>
-					<ui:VisualElement name="texture-size-options" class="settings-options" />
-				</ui:VisualElement>
 
-				<ui:VisualElement name="setting-texture-compression" class="settings-row">
-					<ui:VisualElement class="settings-row-text">
-						<ui:Label class="settings-row-title" text="Texture Compression" />
-						<ui:Label class="settings-row-desc" text="Compressed textures use a quarter of the video memory and look virtually identical. Only switch this off if you notice texture artifacts." />
+					<ui:VisualElement name="tab-content-performance" class="settings-tab-content">
+						<ui:VisualElement name="setting-texture-size" class="settings-row settings-row--first">
+							<ui:VisualElement class="settings-row-text">
+								<ui:Label class="settings-row-title" text="Texture Size" />
+								<ui:Label class="settings-row-desc" text="Smaller textures load faster and use less video memory. Pick Half or Quarter on older graphics cards." />
+							</ui:VisualElement>
+							<ui:VisualElement name="texture-size-options" class="settings-options" />
+						</ui:VisualElement>
+
+						<ui:VisualElement name="setting-texture-compression" class="settings-row">
+							<ui:VisualElement class="settings-row-text">
+								<ui:Label class="settings-row-title" text="Texture Compression" />
+								<ui:Label class="settings-row-desc" text="Compressed textures use a quarter of the video memory and look virtually identical. Only switch this off if you notice texture artifacts." />
+							</ui:VisualElement>
+							<ui:VisualElement name="texture-compression-options" class="settings-options" />
+						</ui:VisualElement>
+
+						<ui:VisualElement name="setting-cache-compression" class="settings-row">
+							<ui:VisualElement class="settings-row-text">
+								<ui:Label class="settings-row-title" text="Compress Disk Cache" />
+								<ui:Label class="settings-row-desc" text="Stores each table's prepared textures compressed on disk — about 60% smaller, with little effect on load time. Applies the next time a table is prepared." />
+							</ui:VisualElement>
+							<ui:VisualElement name="cache-compression-options" class="settings-options" />
+						</ui:VisualElement>
+
+						<ui:Label class="settings-note" text="Changes apply the next time a table is loaded. Each table prepares its textures once with the new settings, so that load takes a bit longer." />
 					</ui:VisualElement>
-					<ui:VisualElement name="texture-compression-options" class="settings-options" />
 				</ui:VisualElement>
-
-				<ui:Label class="settings-note" text="Changes apply the next time a table is loaded. Each table prepares its textures once with the new settings, so that load takes a bit longer." />
 			</ui:VisualElement>
 		</ui:VisualElement>
 

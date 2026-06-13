@@ -70,6 +70,9 @@ namespace VisualPinball.Engine.Player
 		// Performance settings. Changing them re-prepares each table's textures on its next load.
 		public string textureSize = TextureSizeFull;
 		public bool compressTextures = true;
+		// Storage-only: compress the on-disk texture cache (~60% smaller, slightly slower loads).
+		// Does not change cooked content, so toggling it never forces a re-cook.
+		public bool compressCache = false;
 
 		public static PlayerUserConfig CreateDefault()
 		{
@@ -105,6 +108,8 @@ namespace VisualPinball.Engine.Player
 				_ => 1,
 			};
 			VpeTextureCookSettings.CompressTextures = compressTextures;
+			// Storage-only; not part of the cook cache key (TryLoad reads either form).
+			VpeTextureCache.CompressPayloadOnWrite = compressCache;
 		}
 	}
 }

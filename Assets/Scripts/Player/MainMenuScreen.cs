@@ -26,6 +26,8 @@ namespace VisualPinball.Engine.Player
 		[SerializeField] private int testMinTableCount = 10;
 		[SerializeField] private int screenshotWidth = 512;
 		[SerializeField] private int startIndex;
+		[Tooltip("Open the Settings section immediately on start (editor/testing aid).")]
+		[SerializeField] private bool openSettingsOnStart;
 
 		[Header("Layout")]
 		[Tooltip("Margin for screen edges (incl. top/bottom) and the gaps between active playfield, backglass and title.")]
@@ -113,6 +115,15 @@ namespace VisualPinball.Engine.Player
 		{
 			BindDocument();
 			RefreshTables();
+			if (openSettingsOnStart) {
+				ShowSection(settings: true);
+			}
+		}
+
+		// Opens the Settings section (public so it can be driven from a menu button, event or test).
+		public void OpenSettings()
+		{
+			ShowSection(settings: true);
 		}
 
 		// Reloads the table list from the configured folder and rebuilds the carousel. Safe to call
@@ -149,6 +160,12 @@ namespace VisualPinball.Engine.Player
 				UnityEngine.Object.Destroy(_bgMaterial);
 				_bgMaterial = null;
 			}
+			foreach (var btn in _navButtons.Values) {
+				DestroyTex(ref btn.Active);
+				DestroyTex(ref btn.Inactive);
+			}
+			_navButtons.Clear();
+			DestroyTex(ref _arrowTex);
 		}
 
 		private void Update()
@@ -280,17 +297,17 @@ namespace VisualPinball.Engine.Player
 			_infoB = BindInfoGroup(root, "info-b", "backglass-b", "title-b", "title-b-text", "title-b-sub");
 			_statusLabel = root.Q<Label>("status-label");
 
-			// bg ink color fills the top bar; borders use it too
+			// no solid top bar anymore — the nav items are ink buttons sitting on the halftone
 			var topNav = root.Q<VisualElement>("top-nav");
 			if (topNav != null) {
-				topNav.style.backgroundColor = bgInkColor;
+				topNav.style.backgroundColor = Color.clear;
 			}
 			_navGames = root.Q<Label>("nav-games");
 			_navSettings = root.Q<Label>("nav-settings");
-			ApplyNavColor(_navGames, true);
-			ApplyNavColor(_navSettings, false);
-			ApplyNavColor(root.Q<Label>("nav-about"), false);
-			ApplyNavColor(root.Q<Label>("nav-quit"), false);
+			StyleNavButton(_navGames, active: true);
+			StyleNavButton(_navSettings, active: false);
+			StyleNavButton(root.Q<Label>("nav-about"), active: false);
+			StyleNavButton(root.Q<Label>("nav-quit"), active: false);
 
 			root.Q<Label>("nav-quit")?.RegisterCallback<ClickEvent>(_ => Quit());
 			_navGames?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));
@@ -298,6 +315,10 @@ namespace VisualPinball.Engine.Player
 			root.Q<Label>("nav-about")?.RegisterCallback<ClickEvent>(_ => SetStatus("About — coming soon."));
 
 			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, bgPaperColor, bgInkColor, RefreshTables);
+			// up-arrow returns from settings to the carousel
+			var backArrow = root.Q<Label>("settings-back-arrow");
+			backArrow?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));
+			RegisterArrow(backArrow);
 
 			BindLoadingOverlay(root);
 			BindEmptyState(root);
@@ -332,8 +353,8 @@ namespace VisualPinball.Engine.Player
 				// re-show the empty state if there are still no tables
 				UpdateEmptyState();
 			}
-			ApplyNavColor(_navGames, !settings);
-			ApplyNavColor(_navSettings, settings);
+			SetNavActive(_navGames, !settings);
+			SetNavActive(_navSettings, settings);
 		}
 
 		// ---------- empty state ----------
@@ -572,11 +593,96 @@ namespace VisualPinball.Engine.Player
 			_loadingOverlay.style.display = DisplayStyle.None;
 		}
 
-		private void ApplyNavColor(Label label, bool active)
+		// ---------- top nav ink buttons (same style as the settings tabs, no tray) ----------
+
+		private static readonly Color NavAccent = new(1f, 0.40f, 0f); // #ff6600
+		private static readonly Color NavText = new(0.98f, 0.97f, 0.94f);
+		private static readonly Color ArrowColor = new(0.92f, 0.90f, 0.84f); // light, reads on the dark backdrop
+		private readonly Dictionary<Label, NavButton> _navButtons = new();
+		private Texture2D _arrowTex;
+
+		private sealed class NavButton
 		{
-			if (label != null) {
-				// light text on the bg-ink bar; active is full white, the rest dimmed
-				label.style.color = active ? Color.white : new Color(1f, 1f, 1f, 0.55f);
+			public Texture2D Active;
+			public Texture2D Inactive;
+			public int W, H;
+			public bool IsActive;
+		}
+
+		// Turns a nav label into an ink button whose fill swaps navy -> orange when active. Textures are
+		// generated to the label's exact size (and regenerated on resize); the label keeps white text.
+		private void StyleNavButton(Label label, bool active)
+		{
+			if (label == null) {
+				return;
+			}
+			label.style.backgroundColor = Color.clear;
+			label.style.color = NavText;
+			label.style.borderTopWidth = 0f;
+			label.style.borderBottomWidth = 0f;
+			label.style.borderLeftWidth = 0f;
+			label.style.borderRightWidth = 0f;
+			var btn = new NavButton { IsActive = active };
+			_navButtons[label] = btn;
+			label.RegisterCallback<GeometryChangedEvent>(evt => {
+				var w = Mathf.RoundToInt(evt.newRect.width);
+				var h = Mathf.RoundToInt(evt.newRect.height);
+				if (w < 4 || h < 4 || (w == btn.W && h == btn.H && btn.Active != null)) {
+					return;
+				}
+				btn.W = w;
+				btn.H = h;
+				var seed = label.text != null ? label.text.GetHashCode() : 0;
+				DestroyTex(ref btn.Active);
+				DestroyTex(ref btn.Inactive);
+				btn.Active = HandDrawnInk.Button(w, h, NavAccent, NavAccent, seed);
+				btn.Inactive = HandDrawnInk.Button(w, h, bgInkColor, bgInkColor, seed ^ 0x5f3a);
+				ApplyNavButton(label, btn);
+			});
+		}
+
+		private void SetNavActive(Label label, bool active)
+		{
+			if (label != null && _navButtons.TryGetValue(label, out var btn)) {
+				btn.IsActive = active;
+				ApplyNavButton(label, btn);
+			}
+		}
+
+		private static void ApplyNavButton(Label label, NavButton btn)
+		{
+			var tex = btn.IsActive ? btn.Active : btn.Inactive;
+			if (tex != null) {
+				label.style.backgroundImage = new StyleBackground(tex);
+			}
+			label.style.color = NavText;
+		}
+
+		// Draws the back up-arrow as a chunky hand-drawn ink shape (light, so it reads on the dark
+		// backdrop). Fixed size in USS, so it generates once.
+		private void RegisterArrow(Label arrow)
+		{
+			if (arrow == null) {
+				return;
+			}
+			arrow.text = string.Empty;
+			arrow.style.backgroundColor = Color.clear;
+			arrow.RegisterCallback<GeometryChangedEvent>(evt => {
+				var w = Mathf.RoundToInt(evt.newRect.width);
+				var h = Mathf.RoundToInt(evt.newRect.height);
+				if (w < 8 || h < 8 || _arrowTex != null) {
+					return;
+				}
+				_arrowTex = HandDrawnInk.Arrow(w, h, ArrowColor, 4242);
+				arrow.style.backgroundImage = new StyleBackground(_arrowTex);
+			});
+		}
+
+		private static void DestroyTex(ref Texture2D tex)
+		{
+			if (tex != null) {
+				UnityEngine.Object.Destroy(tex);
+				tex = null;
 			}
 		}
 
