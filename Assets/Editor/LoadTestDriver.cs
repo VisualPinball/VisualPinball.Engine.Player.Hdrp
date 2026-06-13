@@ -170,30 +170,21 @@ namespace VisualPinball.Engine.Player.Editor
 			System.Buffer.BlockCopy(colorPng, 0, blob, 0, colorPng.Length);
 			System.Buffer.BlockCopy(normalPng, 0, blob, colorPng.Length, normalPng.Length);
 
-			var payload = new VisualPinball.Unity.VpeMaterialsPayloadV1 {
-				Profiles = new[] {
-					new VisualPinball.Unity.VpeMaterialProfileV1 {
-						Name = "test", Type = VisualPinball.Unity.VpeMaterialTypes.Lit,
-						Lit = new VisualPinball.Unity.VpeLitProfileV1 {
-							NormalMap = new VisualPinball.Unity.VpeNormalMapRefV1 { TextureId = "norm" },
-						},
-					},
+			var textures = new[] {
+				new VisualPinball.Unity.VpeTexturePayload {
+					Id = "color", FileName = "c.png", ByteOffset = 0, ByteLength = colorPng.Length,
+					MimeType = "image/png", ColorSpace = VisualPinball.Unity.VpeColorSpaces.SRgb,
+					GenerateMipMaps = true, Width = size, Height = size,
 				},
-				Textures = new[] {
-					new VisualPinball.Unity.VpeTextureAssetV1 {
-						Id = "color", FileName = "c.png", ByteOffset = 0, ByteLength = colorPng.Length,
-						MimeType = "image/png", ColorSpace = VisualPinball.Unity.VpeColorSpaces.SRgb,
-						GenerateMipMaps = true, Width = size, Height = size,
-					},
-					new VisualPinball.Unity.VpeTextureAssetV1 {
-						Id = "norm", FileName = "n.png", ByteOffset = colorPng.Length, ByteLength = normalPng.Length,
-						MimeType = "image/png", ColorSpace = VisualPinball.Unity.VpeColorSpaces.Linear,
-						GenerateMipMaps = true, Width = size, Height = size,
-					},
+				new VisualPinball.Unity.VpeTexturePayload {
+					Id = "norm", FileName = "n.png", ByteOffset = colorPng.Length, ByteLength = normalPng.Length,
+					MimeType = "image/png", ColorSpace = VisualPinball.Unity.VpeColorSpaces.Linear,
+					GenerateMipMaps = true, Width = size, Height = size,
 				},
 			};
+			var normalIds = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal) { "norm" };
 
-			var result = await VisualPinball.Unity.VpeTextureCook.CookAsync(payload, blob, null, System.Threading.CancellationToken.None);
+			var result = await VisualPinball.Unity.VpeTextureCook.CookAsync(textures, normalIds, blob, null, System.Threading.CancellationToken.None);
 			if (result == null) {
 				Debug.LogError("LoadTestDriver: texture cook FAILED.");
 				return;
