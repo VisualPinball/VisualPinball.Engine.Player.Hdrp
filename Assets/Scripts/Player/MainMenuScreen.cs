@@ -445,6 +445,7 @@ namespace VisualPinball.Engine.Player
 			_aboutText = root.Q<Label>("about-text");
 			BuildNavRings(root);
 			BuildPauseMenu(root);
+			CreatePerfOverlay();
 
 			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, _inkStyle, RefreshTables, ApplyInputBindings);
 			// up-arrow returns from settings to the carousel
@@ -804,6 +805,20 @@ namespace VisualPinball.Engine.Player
 		// Two hand-drawn focus rings (accent outlines): one always frames the active top-nav item, the other
 		// frames the focused settings tab/option. Added last so they draw on top, outlining (not covering)
 		// the elements they mark.
+		// The toggleable (F1) performance overlay, in its own UIDocument sharing the menu's PanelSettings so
+		// it renders above the menu and stays visible during gameplay (when the menu's root is hidden).
+		private void CreatePerfOverlay()
+		{
+			if (_document == null) {
+				return;
+			}
+			var go = new GameObject("Perf Overlay");
+			var doc = go.AddComponent<UIDocument>();
+			doc.panelSettings = _document.panelSettings;
+			doc.sortingOrder = 1000f;
+			go.AddComponent<PerfOverlay>();
+		}
+
 		private void BuildNavRings(VisualElement root)
 		{
 			_topRing = CreateNavRing("nav-ring-top");
@@ -843,7 +858,7 @@ namespace VisualPinball.Engine.Player
 				return _paused && _pauseOption >= 0 && _pauseOption < _pauseButtons.Length ? _pauseButtons[_pauseOption] : null;
 			}
 			if (_navEngaged && !_launching && _settingsOpen) {
-				return _settingsScreen?.CurrentFocusElement;
+				return _settingsScreen != null && _settingsScreen.IsFocusVisible ? _settingsScreen.CurrentFocusElement : null;
 			}
 			return null;
 		}

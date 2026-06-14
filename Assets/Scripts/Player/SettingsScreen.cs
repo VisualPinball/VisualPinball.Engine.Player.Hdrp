@@ -306,9 +306,9 @@ namespace VisualPinball.Engine.Player
 				ResolutionIndex,
 				i => SetGraphics(() => { _config.resWidth = _resolutions[i].x; _config.resHeight = _resolutions[i].y; }));
 			AddChoiceRow(content, "V-Sync", "Syncs to your display to remove tearing (caps the frame rate).",
-				new[] { "On", "Off" },
-				() => _config.vSync > 0 ? 0 : 1,
-				i => SetGraphics(() => _config.vSync = i == 0 ? 1 : 0));
+				new[] { "Off", "On" },
+				() => _config.vSync > 0 ? 1 : 0,
+				i => SetGraphics(() => _config.vSync = i == 1 ? 1 : 0));
 			AddChoiceRow(content, "Frame Rate Limit", "Cap the frame rate to save power and reduce heat.",
 				new[] { "Off", "60", "120", "144", "240" },
 				FrameRateIndex,
@@ -525,9 +525,9 @@ namespace VisualPinball.Engine.Player
 
 		private void AddToggleRow(VisualElement content, string title, string desc, Func<bool> get, Action<bool> set)
 		{
-			AddChoiceRow(content, title, desc, new[] { "On", "Off" },
-				() => get() ? 0 : 1,
-				i => SetGraphics(() => set(i == 0)));
+			AddChoiceRow(content, title, desc, new[] { "Off", "On" },
+				() => get() ? 1 : 0,
+				i => SetGraphics(() => set(i == 1)));
 		}
 
 		// Records a single graphics edit: update the value + UI and mark it pending. Nothing is applied or
@@ -801,6 +801,28 @@ namespace VisualPinball.Engine.Player
 				}
 				var opts = CurrentTabOptions();
 				return opts != null && _navOption >= 0 && _navOption < opts.Count ? opts[_navOption].Focus : null;
+			}
+		}
+
+		// True when the focused element is within the visible settings content — so the focus ring isn't
+		// drawn for an option that the user has mouse-scrolled out of the ScrollView (and out of the dialog).
+		public bool IsFocusVisible
+		{
+			get
+			{
+				var el = CurrentFocusElement;
+				if (el == null) {
+					return false;
+				}
+				var content = _root.Q<VisualElement>("settings-content");
+				if (content == null) {
+					return true;
+				}
+				var cb = content.worldBound;
+				var eb = el.worldBound;
+				// fully within the content viewport (so the ring's padding stays inside the panel, not just
+				// partially overlapping — a half-scrolled option would otherwise ring outside the dialog)
+				return eb.yMin >= cb.yMin - 1f && eb.yMax <= cb.yMax + 1f;
 			}
 		}
 
