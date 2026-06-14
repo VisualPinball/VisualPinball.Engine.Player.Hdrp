@@ -425,6 +425,59 @@
 	white-space: normal;
 }
 
+/* ---------- in-game pause menu ---------- */
+
+.pause-screen {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+}
+
+/* full-screen halftone of the captured game frame (RenderTexture set from C#) */
+.pause-bg {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	background-size: 100% 100%;
+}
+
+/* paper card (hand-drawn ink panel from C#) holding the title + the three buttons */
+.pause-dialog {
+	width: 440px;
+	padding: 40px 46px 44px 46px;
+	align-items: stretch;
+	background-size: 100% 100%;
+}
+
+.pause-title {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 34px;
+	letter-spacing: 3px;
+	-unity-text-align: middle-center;
+	margin-bottom: 26px;
+}
+
+.pause-buttons {
+	flex-direction: column;
+}
+
+/* one pause action; a hand-drawn ink fill is drawn behind the text from C# */
+.pause-btn {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 22px;
+	padding: 16px 24px;
+	margin-bottom: 14px;
+	background-size: 100% 100%;
+	-unity-text-align: middle-center;
+}
+
 /* ---------- empty state (no tables) ---------- */
 
 .empty-state {

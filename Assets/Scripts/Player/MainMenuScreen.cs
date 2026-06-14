@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -83,7 +84,22 @@ namespace VisualPinball.Engine.Player
 		private readonly HashSet<MenuNavInput.Nav> _navPressed = new();
 		private VisualElement _aboutScreen;
 		private Label _aboutText;
-		private VisualElement _navRing;
+		private VisualElement _topRing;   // frames the active top-nav item
+		private VisualElement _focusRing; // frames the focused settings tab/option
+
+		// in-game pause menu
+		private bool _inGame;  // a table is running (this screen stays enabled to catch the exit-table key)
+		private bool _paused;  // the pause dialog is open
+		private VisualPinball.Unity.Simulation.SimulationThreadComponent _pauseSim;
+		private VisualElement _pauseScreen;
+		private VisualElement _pauseBg;
+		private VisualElement _pauseDialog;
+		private VisualElement _pauseButtonsHost;
+		private Label _pauseTitle;
+		private readonly Label[] _pauseButtons = new Label[3]; // Exit Table, Continue, Table Settings
+		private int _pauseOption = 1;
+		private RenderTexture _gameShotRt;
+		private RenderTexture _pauseRt;
 		private int _styleHash = int.MinValue;
 
 		private UIDocument _document;
@@ -220,6 +236,13 @@ namespace VisualPinball.Engine.Player
 		{
 			// pick up any live edits to the menu UI style fields (cheap; guarded by a hash)
 			ApplyInkStyle(initial: false);
+
+			if (_inGame) {
+				// A table is running: only watch for the exit-table key (and drive the pause dialog).
+				UpdateInGame();
+				UpdateNavRing();
+				return;
+			}
 
 			PollNavigation();
 			UpdateNavRing();
@@ -417,7 +440,8 @@ namespace VisualPinball.Engine.Player
 
 			_aboutScreen = root.Q<VisualElement>("about-screen");
 			_aboutText = root.Q<Label>("about-text");
-			BuildNavRing(root);
+			BuildNavRings(root);
+			BuildPauseMenu(root);
 
 			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, _inkStyle, RefreshTables, ApplyInputBindings);
 			// up-arrow returns from settings to the carousel
@@ -774,47 +798,70 @@ namespace VisualPinball.Engine.Player
 		private Label CurrentTopNavItem =>
 			_topNavIndex >= 0 && _topNavIndex < _topNavItems.Length ? _topNavItems[_topNavIndex] : null;
 
-		// A hand-drawn focus ring (accent outline) that frames the currently focused nav element. Added as
-		// the last child of the screen so it draws on top, outlining (not covering) the element it marks.
-		private void BuildNavRing(VisualElement root)
+		// Two hand-drawn focus rings (accent outlines): one always frames the active top-nav item, the other
+		// frames the focused settings tab/option. Added last so they draw on top, outlining (not covering)
+		// the elements they mark.
+		private void BuildNavRings(VisualElement root)
 		{
-			_navRing = new VisualElement { name = "nav-ring", pickingMode = PickingMode.Ignore };
-			_navRing.style.position = Position.Absolute;
-			_navRing.style.display = DisplayStyle.None;
-			_navRing.generateVisualContent += mgc => {
-				var r = new Rect(0f, 0f, _navRing.layout.width, _navRing.layout.height);
+			_topRing = CreateNavRing("nav-ring-top");
+			_focusRing = CreateNavRing("nav-ring-focus");
+			root.Add(_topRing);
+			root.Add(_focusRing);
+		}
+
+		private VisualElement CreateNavRing(string elementName)
+		{
+			var ring = new VisualElement { name = elementName, pickingMode = PickingMode.Ignore };
+			ring.style.position = Position.Absolute;
+			ring.style.display = DisplayStyle.None;
+			ring.generateVisualContent += mgc => {
+				var r = new Rect(0f, 0f, ring.layout.width, ring.layout.height);
 				if (r.width < 6f || r.height < 6f) {
 					return;
 				}
 				InkPainter.Outline(mgc, r, _inkStyle.Accent, 3f, _inkStyle.ButtonRough, _inkStyle.ButtonWave, _inkStyle.ButtonRadius + 3f, 8123);
 			};
-			root.Add(_navRing);
+			return ring;
 		}
 
-		// Each frame, parks the focus ring over the active nav element (the active top item, or the focused
-		// settings tab/option), so it follows tab slides and list scrolling. Hidden until the user engages
-		// the bound nav keys.
+		// Each frame, parks the rings: the top ring over the active top-nav item, and the focus ring over the
+		// focused settings tab/option (so it follows tab slides and list scrolling). Hidden until the user
+		// engages the bound nav keys.
 		private void UpdateNavRing()
 		{
-			if (_navRing == null) {
+			var engaged = _navEngaged && !_launching;
+			PositionNavRing(_topRing, engaged && !_inGame ? CurrentTopNavItem : null);
+			PositionNavRing(_focusRing, NavFocusTarget());
+		}
+
+		private VisualElement NavFocusTarget()
+		{
+			if (_inGame) {
+				return _paused && _pauseOption >= 0 && _pauseOption < _pauseButtons.Length ? _pauseButtons[_pauseOption] : null;
+			}
+			if (_navEngaged && !_launching && _settingsOpen) {
+				return _settingsScreen?.CurrentFocusElement;
+			}
+			return null;
+		}
+
+		private static void PositionNavRing(VisualElement ring, VisualElement target)
+		{
+			if (ring == null) {
 				return;
 			}
-			VisualElement focus = null;
-			if (_navEngaged && !_launching) {
-				focus = _settingsOpen ? (_settingsScreen?.CurrentFocusElement ?? CurrentTopNavItem) : CurrentTopNavItem;
-			}
-			var wb = focus?.worldBound ?? default;
-			if (focus == null || float.IsNaN(wb.x) || wb.width < 2f || wb.height < 2f) {
-				_navRing.style.display = DisplayStyle.None;
+			var wb = target?.worldBound ?? default;
+			if (target == null || float.IsNaN(wb.x) || wb.width < 2f || wb.height < 2f) {
+				ring.style.display = DisplayStyle.None;
 				return;
 			}
 			const float pad = 7f;
-			_navRing.style.display = DisplayStyle.Flex;
-			_navRing.style.left = wb.xMin - pad;
-			_navRing.style.top = wb.yMin - pad;
-			_navRing.style.width = wb.width + pad * 2f;
-			_navRing.style.height = wb.height + pad * 2f;
-			_navRing.MarkDirtyRepaint();
+			ring.style.display = DisplayStyle.Flex;
+			ring.style.left = wb.xMin - pad;
+			ring.style.top = wb.yMin - pad;
+			ring.style.width = wb.width + pad * 2f;
+			ring.style.height = wb.height + pad * 2f;
+			ring.MarkDirtyRepaint();
 		}
 
 		// Draws the back up-arrow as a chunky hand-drawn ink shape (light, so it reads on the dark backdrop).
@@ -1383,6 +1430,214 @@ namespace VisualPinball.Engine.Player
 			}
 		}
 
+		// ---------- in-game pause menu ----------
+
+		// Builds the paused-game dialog: a paper card with the three action buttons, drawn with InkPainter.
+		private void BuildPauseMenu(VisualElement root)
+		{
+			_pauseScreen = root.Q<VisualElement>("pause-screen");
+			_pauseBg = root.Q<VisualElement>("pause-bg");
+			_pauseDialog = root.Q<VisualElement>("pause-dialog");
+			_pauseButtonsHost = root.Q<VisualElement>("pause-buttons");
+			_pauseTitle = root.Q<Label>("pause-title");
+			if (_pauseScreen == null || _pauseButtonsHost == null) {
+				return;
+			}
+
+			if (_pauseTitle != null) {
+				_pauseTitle.style.color = PaperTextColor();
+			}
+
+			if (_pauseDialog != null) {
+				_pauseDialog.style.backgroundColor = Color.clear;
+				_pauseDialog.generateVisualContent += mgc => {
+					var r = new Rect(0f, 0f, _pauseDialog.layout.width, _pauseDialog.layout.height);
+					if (r.width < 8f || r.height < 8f) {
+						return;
+					}
+					InkPainter.Panel(mgc, r, _inkStyle.Paper, _inkStyle.Ink, _inkStyle.PanelRough, _inkStyle.PanelWave, _inkStyle.PanelBorder, _inkStyle.PanelRadius, 5309);
+				};
+			}
+
+			var labels = new[] { "Exit Table", "Continue", "Table Settings" };
+			for (var i = 0; i < _pauseButtons.Length; i++) {
+				var b = new Label(labels[i]);
+				b.AddToClassList("pause-btn");
+				b.AddToClassList("ink-btn");
+				b.style.backgroundColor = Color.clear;
+				b.style.color = _inkStyle.ButtonText;
+				_pauseButtonsHost.Add(b);
+				_pauseButtons[i] = b;
+				var idx = i;
+				b.RegisterCallback<ClickEvent>(_ => PauseActivate(idx));
+			}
+
+			// draw each button's wavy ink fill behind its text (accent for the focused one)
+			_pauseButtonsHost.generateVisualContent += mgc => {
+				foreach (var child in _pauseButtonsHost.Children()) {
+					if (child is not Label label || !label.ClassListContains("ink-btn")) {
+						continue;
+					}
+					var r = label.layout;
+					if (r.width < 2f || r.height < 2f) {
+						continue;
+					}
+					var focused = _paused && _pauseOption >= 0 && _pauseOption < _pauseButtons.Length && label == _pauseButtons[_pauseOption];
+					var fill = focused ? _inkStyle.Accent : _inkStyle.Ink;
+					var seed = label.text != null ? label.text.GetHashCode() : 1;
+					InkPainter.Button(mgc, r, fill, _inkStyle.ButtonRough, _inkStyle.ButtonWave, _inkStyle.ButtonRadius, seed);
+				}
+			};
+		}
+
+		// dark-on-paper text colour for the dialog (matches the settings panel logic)
+		private Color PaperTextColor()
+		{
+			var p = _inkStyle.Paper;
+			var lum = 0.2126f * p.r + 0.7152f * p.g + 0.0722f * p.b;
+			return lum > 0.5f ? _inkStyle.Ink : Color.white;
+		}
+
+		// While a table runs, this screen stays enabled but hidden; here we only watch the bound keys: the
+		// exit-table key opens the pause dialog, and once open the flippers/start/exit drive it.
+		private void UpdateInGame()
+		{
+			if (_navInput == null) {
+				return;
+			}
+			_navInput.Poll(_navPressed);
+			if (_paused) {
+				if (_navPressed.Contains(MenuNavInput.Nav.Left)) PauseNavMove(-1);
+				if (_navPressed.Contains(MenuNavInput.Nav.Right)) PauseNavMove(+1);
+				if (_navPressed.Contains(MenuNavInput.Nav.Select)) PauseActivate(_pauseOption);
+				if (_navPressed.Contains(MenuNavInput.Nav.Back)) ResumePause();
+			} else if (_navPressed.Contains(MenuNavInput.Nav.Back)) {
+				EnterPause();
+			}
+		}
+
+		// Pauses the running table (physics + PinMAME via the sim thread, plus Unity timing + audio), then
+		// captures the frame and shows the dialog over a halftone version of it.
+		private void EnterPause()
+		{
+			if (_paused) {
+				return;
+			}
+			_paused = true;
+			_pauseOption = 1; // default focus on "Continue" so a stray Select doesn't quit the table
+			_pauseSim = FindFirstObjectByType<VisualPinball.Unity.Simulation.SimulationThreadComponent>();
+			_pauseSim?.PauseSimulation();
+			Time.timeScale = 0f;
+			AudioListener.pause = true;
+			StartCoroutine(CapturePauseBackground());
+		}
+
+		private IEnumerator CapturePauseBackground()
+		{
+			// Capture at end of frame: the game has rendered its (now frozen) frame and the menu root is
+			// still hidden, so we grab the clean game image before showing the dialog over it.
+			yield return new WaitForEndOfFrame();
+			CaptureGameToPauseBg();
+			if (_document != null) {
+				_document.rootVisualElement.style.display = DisplayStyle.Flex;
+			}
+			if (_pauseScreen != null) {
+				_pauseScreen.style.display = DisplayStyle.Flex;
+			}
+			_pauseDialog?.MarkDirtyRepaint();
+			RepaintPauseButtons();
+		}
+
+		private void CaptureGameToPauseBg()
+		{
+			if (!EnsureBgResources()) {
+				return;
+			}
+			var w = Mathf.Clamp(Screen.width, 16, 2560);
+			var h = Mathf.Clamp(Screen.height, 16, 1440);
+			if (_gameShotRt == null || _gameShotRt.width != w || _gameShotRt.height != h) {
+				ReleaseRT(ref _gameShotRt);
+				ReleaseRT(ref _pauseRt);
+				_gameShotRt = MakeRenderTexture(w, h);
+				_pauseRt = MakeRenderTexture(w, h);
+			}
+			ScreenCapture.CaptureScreenshotIntoRenderTexture(_gameShotRt);
+			_bgMaterial.SetFloat("_DotSize", Mathf.Max(2f, bgDotSize));
+			_bgMaterial.SetFloat("_Angle", bgAngle);
+			_bgMaterial.SetFloat("_Zoom", Mathf.Max(0.01f, bgZoom));
+			_bgMaterial.SetFloat("_EdgeAA", Mathf.Max(0.01f, bgEdgeAA));
+			_bgMaterial.SetColor("_PaperColor", bgPaperColor);
+			_bgMaterial.SetColor("_InkColor", bgInkColor);
+			_bgMaterial.SetFloat("_TexAspect", h > 0 ? (float)w / h : 1f);
+			_bgMaterial.SetVector("_Resolution", new Vector4(_pauseRt.width, _pauseRt.height, 0f, 0f));
+			Graphics.Blit(_gameShotRt, _pauseRt, _bgMaterial);
+			if (_pauseBg != null) {
+				_pauseBg.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(_pauseRt));
+			}
+		}
+
+		// Continue: close the dialog and resume the table.
+		private void ResumePause()
+		{
+			if (!_paused) {
+				return;
+			}
+			_paused = false;
+			if (_pauseScreen != null) {
+				_pauseScreen.style.display = DisplayStyle.None;
+			}
+			if (_document != null) {
+				_document.rootVisualElement.style.display = DisplayStyle.None; // transparent again; game shows
+			}
+			Time.timeScale = 1f;
+			AudioListener.pause = false;
+			_pauseSim?.ResumeSimulation();
+		}
+
+		// Exit Table: tear the running table down and return to the main menu.
+		private void ExitTable()
+		{
+			Time.timeScale = 1f;
+			AudioListener.pause = false;
+			_paused = false;
+			_inGame = false;
+			if (_pauseScreen != null) {
+				_pauseScreen.style.display = DisplayStyle.None;
+			}
+
+			_pauseSim?.StopSimulation();
+			_pauseSim = null;
+			if (tableParent != null) {
+				for (var i = tableParent.childCount - 1; i >= 0; i--) {
+					Destroy(tableParent.GetChild(i).gameObject);
+				}
+			}
+
+			if (_document != null) {
+				_document.rootVisualElement.style.display = DisplayStyle.Flex;
+			}
+			RefreshTables();
+			SetTopSection(0);
+		}
+
+		private void PauseNavMove(int dir)
+		{
+			var n = _pauseButtons.Length;
+			_pauseOption = ((_pauseOption + dir) % n + n) % n;
+			RepaintPauseButtons();
+		}
+
+		private void PauseActivate(int index)
+		{
+			switch (index) {
+				case 0: ExitTable(); break;    // Exit Table
+				case 1: ResumePause(); break;  // Continue
+				// case 2: Table Settings — not implemented yet
+			}
+		}
+
+		private void RepaintPauseButtons() => _pauseButtonsHost?.MarkDirtyRepaint();
+
 		// ---------- launch ----------
 
 		private void LaunchSelected()
@@ -1410,8 +1665,12 @@ namespace VisualPinball.Engine.Player
 				// ("Optimizing textures…"), which takes noticeably longer than cached loads
 				var progress = new Progress<RuntimePackageLoadProgress>(UpdateLoadingOverlay);
 				await reader.ImportIntoScene(tableParent, progress);
+				HideLoadingOverlay();
+				// Hide the menu UI so the panel is transparent and the game shows. Keep this component
+				// ENABLED so Update() can watch for the exit-table key and open the in-game pause menu.
 				_document.rootVisualElement.style.display = DisplayStyle.None;
-				enabled = false;
+				_inGame = true;
+				_launching = false;
 			} catch (Exception exception) {
 				Debug.LogError($"Failed to load table {path}: {exception}");
 				HideLoadingOverlay();

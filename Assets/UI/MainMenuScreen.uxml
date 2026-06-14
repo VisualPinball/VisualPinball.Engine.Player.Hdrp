@@ -102,6 +102,14 @@
 			<ui:Label name="about-text" class="about-text" />
 		</ui:VisualElement>
 
+		<ui:VisualElement name="pause-screen" class="pause-screen">
+			<ui:VisualElement name="pause-bg" class="pause-bg" />
+			<ui:VisualElement name="pause-dialog" class="pause-dialog">
+				<ui:Label name="pause-title" class="pause-title" text="PAUSED" />
+				<ui:VisualElement name="pause-buttons" class="pause-buttons" />
+			</ui:VisualElement>
+		</ui:VisualElement>
+
 		<ui:Label name="status-label" class="status-label" />
 
 		<ui:VisualElement name="loading-overlay" class="loading-overlay">
