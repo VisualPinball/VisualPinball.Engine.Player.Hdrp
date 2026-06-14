@@ -107,6 +107,10 @@ namespace VisualPinball.Engine.Player
 		private readonly List<TableEntry> _tables = new();
 		private readonly List<Card> _cards = new();
 		private readonly Dictionary<string, TableShots> _shotsCache = new();
+		// Bumped on every table-list rebuild (and teardown); async thumbnail loads carry the generation
+		// they started in and discard themselves if it no longer matches.
+		private int _shotsGeneration;
+		private bool _destroyed;
 
 		// reused per-frame layout scratch (sized to the card count)
 		private float[] _cumX = Array.Empty<float>();
@@ -133,6 +137,8 @@ namespace VisualPinball.Engine.Player
 			EnsurePanelSettings();
 			_config = PlayerUserConfigStore.Load();
 			_config.ApplyCookSettings();
+			// Resolve the thumbnail cache dir on the main thread (Application.* isn't safe off-thread).
+			TableThumbnailCache.Initialize();
 		}
 
 		private void Start()
@@ -154,6 +160,8 @@ namespace VisualPinball.Engine.Player
 		// again after the table folder changes (empty-state / settings).
 		private void RefreshTables()
 		{
+			// Invalidate any in-flight async thumbnail loads from the previous list.
+			_shotsGeneration++;
 			foreach (var shots in _shotsCache.Values) {
 				shots?.Dispose();
 			}
@@ -174,6 +182,8 @@ namespace VisualPinball.Engine.Player
 
 		private void OnDestroy()
 		{
+			_destroyed = true;
+			_shotsGeneration++;
 			foreach (var shots in _shotsCache.Values) {
 				shots?.Dispose();
 			}
@@ -278,7 +288,10 @@ namespace VisualPinball.Engine.Player
 			var abbr = !string.IsNullOrWhiteSpace(meta?.Abbreviation)
 				? meta.Abbreviation.Trim()
 				: FallbackAbbreviation(title);
-			return new TableEntry { Path = file.FullName, Title = title, Sub = sub, Abbreviation = abbr };
+			return new TableEntry {
+				Path = file.FullName, Title = title, Sub = sub, Abbreviation = abbr,
+				Aspect = meta?.ScreenshotAspectRatio ?? 0f,
+			};
 		}
 
 		private static string FallbackAbbreviation(string title)
@@ -975,17 +988,13 @@ namespace VisualPinball.Engine.Player
 			titleBlock.style.width = Mathf.Max(0f, stageW - left - gMain);
 		}
 
-		// Per-card source aspect (width / height). Shots load synchronously, so this is exact.
+		// Per-card source aspect (width / height), taken from the package metadata read at load time —
+		// so laying out the whole carousel never decodes a screenshot. Falls back to a portrait default
+		// for tables with no screenshot bounds.
 		private float AspectOf(int index)
 		{
-			EnsureShots(index);
-			if (_shotsCache.TryGetValue(_tables[index].Path, out var shots) && shots != null) {
-				var tex = shots.LightsOn != null ? shots.LightsOn : (shots.LightsOff != null ? shots.LightsOff : shots.Hdri);
-				if (tex != null && tex.height > 0) {
-					return (float)tex.width / tex.height;
-				}
-			}
-			return 0.5f; // only used if a table has no screenshots at all
+			var aspect = _tables[index].Aspect;
+			return aspect > 0f ? aspect : 0.5f;
 		}
 
 		private bool HasBackglass(int index)
@@ -1006,13 +1015,62 @@ namespace VisualPinball.Engine.Player
 		private void EnsureShots(int tableIndex)
 		{
 			var table = _tables[tableIndex];
-			if (table.ShotsRequested) {
+			if (table.ShotsRequested || _shotsCache.ContainsKey(table.Path)) {
 				return;
 			}
 			table.ShotsRequested = true;
-			if (!_shotsCache.ContainsKey(table.Path)) {
-				_shotsCache[table.Path] = TableScreenshotLoader.Load(table.Path, screenshotWidth);
+			LoadShotsAsync(_shotsGeneration, table.Path);
+		}
+
+		// Loads a table's thumbnails off the main thread (cache hit = tiny read; miss = open .vpe +
+		// decode + crop on a worker), then builds the textures back on the main thread. The per-frame
+		// ApplyShots in Layout picks them up once they land, so nothing here has to poke the carousel.
+		private async void LoadShotsAsync(int generation, string path)
+		{
+			ThumbSet set;
+			try {
+				set = await TableThumbnailLoader.LoadOrBuildAsync(path, screenshotWidth);
+			} catch (Exception e) {
+				Debug.LogWarning($"Failed loading thumbnails for '{path}': {e.Message}");
+				return;
 			}
+
+			// Back on the main thread. Drop the result if the menu was torn down or the table list was
+			// rebuilt (RefreshTables) while we were loading — its textures would leak or target stale cards.
+			if (_destroyed || generation != _shotsGeneration) {
+				return;
+			}
+			if (!_shotsCache.ContainsKey(path)) {
+				_shotsCache[path] = set != null ? BuildShots(set) : null;
+			}
+		}
+
+		private static TableShots BuildShots(ThumbSet set)
+		{
+			var shots = new TableShots();
+			foreach (var s in set.Shots) {
+				var tex = MakeTexture(s);
+				switch (s.Kind) {
+					case ThumbKind.Hdri: shots.Hdri = tex; break;
+					case ThumbKind.LightsOn: shots.LightsOn = tex; break;
+					case ThumbKind.LightsOff: shots.LightsOff = tex; break;
+					case ThumbKind.Backglass: shots.Backglass = tex; break;
+				}
+			}
+			return shots;
+		}
+
+		// Uploads pre-cropped, bottom-up RGBA pixels into a Texture2D — a cheap upload, no decode and no
+		// GPU readback on the UI thread (unlike the old Blit + ReadPixels path).
+		private static Texture2D MakeTexture(ThumbPixels p)
+		{
+			var tex = new Texture2D(p.Width, p.Height, TextureFormat.RGBA32, false, false) {
+				name = p.Kind.ToString(),
+				wrapMode = TextureWrapMode.Clamp,
+			};
+			tex.LoadRawTextureData(p.Rgba);
+			tex.Apply(false, true);
+			return tex;
 		}
 
 		private void ApplyShots(Card card, int tableIndex)
@@ -1247,6 +1305,9 @@ namespace VisualPinball.Engine.Player
 			public string Title;
 			public string Sub;
 			public string Abbreviation;
+			// Carousel aspect (width / height), read from the package metadata up front so layout never
+			// has to decode a screenshot. 0 when unknown (falls back to a default).
+			public float Aspect;
 			public bool ShotsRequested;
 		}
 

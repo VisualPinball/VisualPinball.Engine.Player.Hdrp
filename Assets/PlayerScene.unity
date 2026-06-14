@@ -1305,12 +1305,15 @@ MonoBehaviour:
   testMinTableCount: 10
   screenshotWidth: 512
   startIndex: 0
+  openSettingsOnStart: 0
   marginMain: 48
   marginInactive: 20
   borderWidth: 10
   borderRadius: 10
   backglassHeightFraction: 0.42
   scrollLerpSpeed: 10
+  lightUpSpeed: 6
+  blendDelay: 0.3
   halftoneShader: {fileID: 4800000, guid: 205469e3bb1e5324aa96005b6fd086bb, type: 3}
   bgDotSize: 10
   bgZoom: 10
@@ -1318,6 +1321,21 @@ MonoBehaviour:
   bgEdgeAA: 1
   bgPaperColor: {r: 0.18039216, g: 0.18039216, b: 0.18039216, a: 1}
   bgInkColor: {r: 0.05882353, g: 0.05882353, b: 0.05882353, a: 1}
+  cardPaperColor: {r: 0.93, g: 0.9, b: 0.83, a: 1}
+  accentColor: {r: 1, g: 0.4, b: 0, a: 1}
+  buttonTextColor: {r: 0.98, g: 0.97, b: 0.94, a: 1}
+  arrowColor: {r: 0.92, g: 0.9, b: 0.84, a: 1}
+  buttonRoughness: 0.5
+  buttonWave: 1
+  buttonRadius: 6
+  panelRoughness: 0.5
+  panelWave: 1
+  panelBorder: 5
+  panelRadius: 5
+  separatorThickness: 2.5
+  separatorRoughness: 1.2
+  arrowRoughness: 1.2
+  tabAnimSeconds: 0.28
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
