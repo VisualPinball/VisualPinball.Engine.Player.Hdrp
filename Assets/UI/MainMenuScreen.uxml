@@ -35,6 +35,7 @@
 				<ui:VisualElement name="settings-nav" class="settings-nav">
 					<ui:Label name="tab-folders" class="settings-tab" text="Folders" />
 					<ui:Label name="tab-performance" class="settings-tab" text="Performance" />
+					<ui:Label name="tab-keys" class="settings-tab" text="Keys" />
 				</ui:VisualElement>
 
 				<ui:VisualElement name="settings-content" class="settings-content">
@@ -78,6 +79,8 @@
 
 						<ui:Label class="settings-note" text="Changes apply the next time a table is loaded. Each table prepares its textures once with the new settings, so that load takes a bit longer." />
 					</ui:VisualElement>
+
+					<ui:VisualElement name="tab-content-keys" class="settings-tab-content" />
 				</ui:VisualElement>
 			</ui:VisualElement>
 		</ui:VisualElement>

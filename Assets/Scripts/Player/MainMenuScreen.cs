@@ -8,6 +8,7 @@ using UnityEngine.Events;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 using VisualPinball.Unity;
+using VisualPinball.Unity.Simulation;
 
 namespace VisualPinball.Engine.Player
 {
@@ -137,8 +138,16 @@ namespace VisualPinball.Engine.Player
 			EnsurePanelSettings();
 			_config = PlayerUserConfigStore.Load();
 			_config.ApplyCookSettings();
+			ApplyInputBindings();
 			// Resolve the thumbnail cache dir on the main thread (Application.* isn't safe off-thread).
 			TableThumbnailCache.Initialize();
+		}
+
+		// Pushes the user's custom key bindings to the native input thread. Picked up the next time a
+		// table starts polling (StartPolling reads ConfiguredBindings); running tables are unaffected.
+		private void ApplyInputBindings()
+		{
+			NativeInputManager.ConfiguredBindings = InputBindingCatalog.BuildBindingList(_config);
 		}
 
 		private void Start()
@@ -350,7 +359,7 @@ namespace VisualPinball.Engine.Player
 			_navSettings?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: true));
 			root.Q<Label>("nav-about")?.RegisterCallback<ClickEvent>(_ => SetStatus("About — coming soon."));
 
-			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, _inkStyle, RefreshTables);
+			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, _inkStyle, RefreshTables, ApplyInputBindings);
 			// up-arrow returns from settings to the carousel
 			var backArrow = root.Q<Label>("settings-back-arrow");
 			backArrow?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));

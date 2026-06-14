@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using VisualPinball.Unity;
@@ -74,6 +75,10 @@ namespace VisualPinball.Engine.Player
 		// Does not change cooked content, so toggling it never forces a re-cook.
 		public bool compressCache = false;
 
+		// Custom input bindings. An entry is present only for actions the user has touched; absent
+		// actions fall back to the native defaults. See KeyBindingEntry / InputBindingCatalog.
+		public List<KeyBindingEntry> keyBindings = new();
+
 		public static PlayerUserConfig CreateDefault()
 		{
 			return new PlayerUserConfig {
@@ -85,6 +90,8 @@ namespace VisualPinball.Engine.Player
 
 		public void Normalize()
 		{
+			keyBindings ??= new List<KeyBindingEntry>();
+
 			if (tableFolderPath == null) {
 				tableFolderPath = string.Empty;
 			}
@@ -111,5 +118,25 @@ namespace VisualPinball.Engine.Player
 			// Storage-only; not part of the cook cache key (TryLoad reads either form).
 			VpeTextureCache.CompressPayloadOnWrite = compressCache;
 		}
+	}
+
+	/// <summary>
+	/// One user-customized input binding for a single gameplay action (a <c>NativeInputApi.InputAction</c>
+	/// stored as <see cref="action"/>). Only actions the user has changed get an entry; absent actions use
+	/// the native defaults. <see cref="keyboardAssigned"/> = false on a present entry means "explicitly
+	/// cleared" (no key). The gamepad fields are reserved for a future controller column (unused in v1).
+	/// </summary>
+	[Serializable]
+	public sealed class KeyBindingEntry
+	{
+		public int action;             // (int)NativeInputApi.InputAction
+		public bool keyboardAssigned;
+		public int keyboardVk;         // Windows virtual-key code (NativeInputApi.InputBinding.KeyCode)
+		public string keyboardLabel;   // display string, e.g. "Left Shift"
+
+		public bool gamepadAssigned;   // reserved (v1 keyboard only)
+		public int gamepadButton;
+		public string gamepadButtonName;
+		public string gamepadLabel;
 	}
 }

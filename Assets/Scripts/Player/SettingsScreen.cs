@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using VisualPinball.Unity.Simulation;
 
 namespace VisualPinball.Engine.Player
 {
@@ -19,6 +20,8 @@ namespace VisualPinball.Engine.Player
 		private readonly MenuInkStyle _style;
 		private readonly Color _fg;
 		private readonly Action _onTableFolderChanged;
+		private readonly Action _onBindingsChanged;
+		private readonly KeyCaptureSession _capture = new();
 		private readonly List<(string Value, Label Button)> _sizeOptions = new();
 		private readonly List<(bool Value, Label Button)> _compressionOptions = new();
 		private readonly List<(bool Value, Label Button)> _cacheCompressionOptions = new();
@@ -28,13 +31,17 @@ namespace VisualPinball.Engine.Player
 		private int _activeTab = -1;
 		private TextField _folderField;
 		private Button _browseButton;
+		private Label _listeningButton;
+		private NativeInputApi.InputAction _listeningAction;
 
-		public SettingsScreen(VisualElement root, PlayerUserConfig config, MenuInkStyle style, Action onTableFolderChanged = null)
+		public SettingsScreen(VisualElement root, PlayerUserConfig config, MenuInkStyle style,
+			Action onTableFolderChanged = null, Action onBindingsChanged = null)
 		{
 			_root = root;
 			_config = config;
 			_style = style;
 			_onTableFolderChanged = onTableFolderChanged;
+			_onBindingsChanged = onBindingsChanged;
 			// text contrasts against the light paper card: dark ink on paper
 			var lum = 0.2126f * _style.Paper.r + 0.7152f * _style.Paper.g + 0.0722f * _style.Paper.b;
 			_fg = lum > 0.5f ? _style.Ink : Color.white;
@@ -47,6 +54,7 @@ namespace VisualPinball.Engine.Player
 			BuildTabs();
 			BuildTableFolder();
 			BuildOptions();
+			BuildKeys();
 			BuildSeparators();
 			RefreshSelection();
 		}
@@ -60,6 +68,7 @@ namespace VisualPinball.Engine.Player
 
 		public void Hide()
 		{
+			StopListening();
 			if (_root != null) {
 				_root.style.display = DisplayStyle.None;
 			}
@@ -111,6 +120,7 @@ namespace VisualPinball.Engine.Player
 		{
 			RegisterTab(_root.Q<Label>("tab-folders"), _root.Q<VisualElement>("tab-content-folders"));
 			RegisterTab(_root.Q<Label>("tab-performance"), _root.Q<VisualElement>("tab-content-performance"));
+			RegisterTab(_root.Q<Label>("tab-keys"), _root.Q<VisualElement>("tab-content-keys"));
 			RegisterInkContainer(_root.Q<VisualElement>("settings-nav"));
 			ActivateTab(0);
 		}
@@ -134,6 +144,7 @@ namespace VisualPinball.Engine.Player
 		// tab slides everything down; to a higher tab, up.
 		private void ActivateTab(int index)
 		{
+			StopListening();
 			_activeTab = index;
 			for (var i = 0; i < _tabs.Count; i++) {
 				var (tab, content) = _tabs[i];
@@ -323,6 +334,162 @@ namespace VisualPinball.Engine.Player
 			});
 			return sep;
 		}
+
+		// ---------- keys (rebinding) ----------
+
+		// Lists every gameplay action in sections, each with its current keyboard key as an ink button.
+		// Clicking a button listens for the next key press and reassigns it; "✕" clears it.
+		private void BuildKeys()
+		{
+			var host = _root.Q<VisualElement>("tab-content-keys");
+			if (host == null) {
+				return;
+			}
+
+			var scroll = new ScrollView(ScrollViewMode.Vertical) {
+				verticalScrollerVisibility = ScrollerVisibility.Auto,
+				horizontalScrollerVisibility = ScrollerVisibility.Hidden
+			};
+			scroll.AddToClassList("keys-scroll");
+			host.Add(scroll);
+			var content = scroll.contentContainer;
+
+			foreach (var section in InputBindingCatalog.Sections) {
+				var title = new Label(section.Title.ToUpperInvariant());
+				title.AddToClassList("keys-section-title");
+				title.style.color = _fg;
+				content.Add(title);
+				content.Add(MakeSeparator());
+
+				foreach (var action in section.Actions) {
+					content.Add(BuildKeyRow(action));
+				}
+			}
+
+			var note = new Label("Key changes apply the next time a table is launched.");
+			note.AddToClassList("settings-note");
+			note.style.color = new Color(_fg.r, _fg.g, _fg.b, 0.65f);
+			content.Add(note);
+		}
+
+		private VisualElement BuildKeyRow(InputBindingCatalog.ActionInfo info)
+		{
+			var row = new VisualElement();
+			row.AddToClassList("keys-row");
+
+			var name = new Label(info.DisplayName);
+			name.AddToClassList("settings-row-title");
+			name.style.color = _fg;
+			row.Add(name);
+
+			var cols = new VisualElement();
+			cols.AddToClassList("keys-binding-cols");
+
+			var bind = new Label(LabelOrDash(InputBindingCatalog.EffectiveKeyboardLabel(_config, info.Action)));
+			bind.AddToClassList("settings-option");
+			bind.AddToClassList("keys-bind-btn");
+			cols.Add(bind);
+			MarkInkButton(bind);
+
+			var clear = new Label("✕");
+			clear.AddToClassList("keys-clear-btn");
+			clear.style.color = new Color(_fg.r, _fg.g, _fg.b, 0.55f);
+			cols.Add(clear);
+
+			var action = info.Action;
+			bind.RegisterCallback<ClickEvent>(_ => BeginCapture(action, bind));
+			clear.RegisterCallback<ClickEvent>(_ => ClearBinding(action, bind));
+
+			row.Add(cols);
+			RegisterInkContainer(cols);
+			return row;
+		}
+
+		private void BeginCapture(NativeInputApi.InputAction action, Label button)
+		{
+			StopListening(); // cancel any previous listen, restoring its label
+			_listeningButton = button;
+			_listeningAction = action;
+			button.text = "Press a key…";
+			SetButtonSelected(button, true);
+
+			// Arm on the next frame so the mouse click that started this listen isn't itself captured.
+			button.schedule.Execute(() => {
+				if (_listeningButton != button) {
+					return; // cancelled before it armed
+				}
+				_capture.BeginKeyboard(result => {
+					if (_listeningButton != button) {
+						return; // superseded by another listen
+					}
+					_listeningButton = null;
+					SetButtonSelected(button, false);
+					if (result is { } r) {
+						AssignKeyboard(action, r.Vk, r.Label);
+						button.text = r.Label;
+					} else {
+						button.text = LabelOrDash(InputBindingCatalog.EffectiveKeyboardLabel(_config, action));
+					}
+					button.parent?.MarkDirtyRepaint();
+				});
+			}).StartingIn(0);
+		}
+
+		// Cancels the in-progress listen (if any) and restores the button to its saved label.
+		private void StopListening()
+		{
+			_capture.Cancel();
+			if (_listeningButton == null) {
+				return;
+			}
+			var button = _listeningButton;
+			var action = _listeningAction;
+			_listeningButton = null;
+			SetButtonSelected(button, false);
+			button.text = LabelOrDash(InputBindingCatalog.EffectiveKeyboardLabel(_config, action));
+			button.parent?.MarkDirtyRepaint();
+		}
+
+		private void AssignKeyboard(NativeInputApi.InputAction action, int vk, string label)
+		{
+			if (_config == null) {
+				return;
+			}
+			var entry = GetOrAddEntry((int)action);
+			entry.keyboardAssigned = true;
+			entry.keyboardVk = vk;
+			entry.keyboardLabel = label;
+			PlayerUserConfigStore.Save(_config);
+			_onBindingsChanged?.Invoke();
+		}
+
+		private void ClearBinding(NativeInputApi.InputAction action, Label button)
+		{
+			StopListening();
+			if (_config == null) {
+				return;
+			}
+			var entry = GetOrAddEntry((int)action);
+			entry.keyboardAssigned = false;
+			entry.keyboardVk = 0;
+			entry.keyboardLabel = string.Empty;
+			PlayerUserConfigStore.Save(_config);
+			_onBindingsChanged?.Invoke();
+			button.text = "—";
+			button.parent?.MarkDirtyRepaint();
+		}
+
+		private KeyBindingEntry GetOrAddEntry(int action)
+		{
+			var entry = _config.keyBindings.Find(e => e.action == action);
+			if (entry == null) {
+				entry = new KeyBindingEntry { action = action };
+				_config.keyBindings.Add(entry);
+			}
+			return entry;
+		}
+
+		private static string LabelOrDash(string s) => string.IsNullOrEmpty(s) ? "—" : s;
 
 		// ---------- ink button plumbing ----------
 

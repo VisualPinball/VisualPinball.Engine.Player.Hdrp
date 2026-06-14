@@ -254,6 +254,81 @@
 	white-space: normal;
 }
 
+/* ---------- keys (rebinding) ---------- */
+
+/* the scrollable list fills the (fixed-height) content column */
+.keys-scroll {
+	flex-grow: 1;
+}
+
+.keys-section-title {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 18px;
+	letter-spacing: 3px;
+	margin-top: 26px;
+	margin-bottom: 5px;
+}
+
+.keys-row {
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+	padding: 11px 0;
+}
+
+.keys-binding-cols {
+	flex-direction: row;
+	flex-shrink: 0;
+}
+
+/* binding button: the .settings-option look + a stable width so short/empty labels don't collapse */
+.keys-bind-btn {
+	min-width: 150px;
+	margin-left: 0;
+}
+
+/* small "clear binding" affordance to the right of each key button */
+.keys-clear-btn {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 17px;
+	padding: 8px 10px;
+	margin-left: 10px;
+	-unity-text-align: middle-center;
+}
+
+/* tame the default scrollbar into the ink-on-paper look: a thin dark dragger,
+   a barely-there track, and no chrome arrow buttons */
+.keys-scroll .unity-scroll-view__vertical-scroller {
+	width: 12px;
+	margin-left: 8px;
+	background-color: rgba(0, 0, 0, 0);
+	border-width: 0;
+}
+
+.keys-scroll .unity-scroller__low-button,
+.keys-scroll .unity-scroller__high-button {
+	display: none;
+}
+
+.keys-scroll .unity-scroll-view__vertical-scroller .unity-base-slider {
+	margin: 0;
+	min-width: 12px;
+}
+
+.keys-scroll .unity-base-slider__tracker {
+	background-color: rgba(31, 26, 22, 0.09);
+	border-width: 0;
+	border-radius: 6px;
+}
+
+.keys-scroll .unity-base-slider__dragger {
+	background-color: rgba(31, 26, 22, 0.40);
+	border-width: 0;
+	border-radius: 6px;
+	width: 10px;
+	margin-left: 1px;
+}
+
 /* ---------- loading overlay ---------- */
 
 .loading-overlay {
