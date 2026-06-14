@@ -79,6 +79,28 @@ namespace VisualPinball.Engine.Player
 		// actions fall back to the native defaults. See KeyBindingEntry / InputBindingCatalog.
 		public List<KeyBindingEntry> keyBindings = new();
 
+		// --- graphics settings ---
+		public const string PresetLow = "low";
+		public const string PresetMedium = "medium";
+		public const string PresetHigh = "high";
+		public const string PresetUltra = "ultra";
+		public const string PresetCustom = "custom";
+
+		public string graphicsPreset = PresetHigh;
+		public int qualityLevel = -1;        // QualitySettings level index; -1 = leave at project default
+		public int displayMode = 0;          // 0 exclusive fullscreen, 1 borderless, 2 windowed
+		public int resWidth = 0;             // 0 = current desktop resolution
+		public int resHeight = 0;
+		public int vSync = 1;                // 0 off, 1 on
+		public int frameRateLimit = 0;       // 0 = uncapped, else target fps
+		public int antiAliasing = 3;         // VpeAntiAliasing (0 none, 1 FXAA, 2 SMAA, 3 TAA)
+		public bool ssr = true;
+		public bool ssao = true;
+		public bool ssgi = true;
+		public bool bloom = true;
+		public bool rtGlobalIllumination = false;
+		public bool rtReflections = false;
+
 		public static PlayerUserConfig CreateDefault()
 		{
 			return new PlayerUserConfig {
@@ -101,6 +123,16 @@ namespace VisualPinball.Engine.Player
 			if (textureSize != TextureSizeHalf && textureSize != TextureSizeQuarter) {
 				textureSize = TextureSizeFull;
 			}
+
+			antiAliasing = Mathf.Clamp(antiAliasing, 0, 3);
+			displayMode = Mathf.Clamp(displayMode, 0, 2);
+			vSync = vSync != 0 ? 1 : 0;
+			if (frameRateLimit < 0) {
+				frameRateLimit = 0;
+			}
+			if (string.IsNullOrEmpty(graphicsPreset)) {
+				graphicsPreset = PresetCustom;
+			}
 		}
 
 		/// <summary>
@@ -117,6 +149,134 @@ namespace VisualPinball.Engine.Player
 			VpeTextureCookSettings.CompressTextures = compressTextures;
 			// Storage-only; not part of the cook cache key (TryLoad reads either form).
 			VpeTextureCache.CompressPayloadOnWrite = compressCache;
+		}
+
+		/// <summary>
+		/// Applies the render settings: display mode/resolution/vsync/frame-cap and the quality level
+		/// (engine-level), then the SRP effects + anti-aliasing via the registered pipeline applier.
+		/// </summary>
+		public void ApplyGraphics()
+		{
+			ApplyDisplay();
+			ApplyQualityLevel();
+			ApplyEffects();
+		}
+
+		/// <summary>Display mode / resolution / vsync / frame cap (only re-sets resolution if it changed).</summary>
+		public void ApplyDisplay()
+		{
+			var mode = displayMode switch {
+				1 => FullScreenMode.FullScreenWindow, // borderless
+				2 => FullScreenMode.Windowed,
+				_ => FullScreenMode.ExclusiveFullScreen,
+			};
+			var w = resWidth > 0 ? resWidth : Screen.currentResolution.width;
+			var h = resHeight > 0 ? resHeight : Screen.currentResolution.height;
+			if (Screen.width != w || Screen.height != h || Screen.fullScreenMode != mode) {
+				Screen.SetResolution(w, h, mode);
+			}
+			QualitySettings.vSyncCount = vSync > 0 ? 1 : 0;
+			Application.targetFrameRate = frameRateLimit > 0 ? frameRateLimit : -1;
+		}
+
+		/// <summary>Swaps the HDRP pipeline asset via the quality level (only if it changed).</summary>
+		public void ApplyQualityLevel()
+		{
+			if (qualityLevel >= 0 && qualityLevel < QualitySettings.names.Length && QualitySettings.GetQualityLevel() != qualityLevel) {
+				QualitySettings.SetQualityLevel(qualityLevel, true);
+			}
+		}
+
+		/// <summary>SRP effects + anti-aliasing, applied live via the registered pipeline applier.</summary>
+		public void ApplyEffects()
+		{
+			VpeGraphics.Apply(new VpeGraphicsSettings {
+				AntiAliasing = antiAliasing,
+				ScreenSpaceReflections = ssr,
+				AmbientOcclusion = ssao,
+				ScreenSpaceGlobalIllumination = ssgi,
+				Bloom = bloom,
+				RayTracedGlobalIllumination = rtGlobalIllumination,
+				RayTracedReflections = rtReflections,
+			});
+		}
+
+		/// <summary>Populates the render settings from a preset (low/medium/high/ultra).</summary>
+		public void ApplyGraphicsPreset(string preset)
+		{
+			graphicsPreset = preset;
+			switch (preset) {
+				case PresetLow:
+					qualityLevel = QualityLevelByName("Performant");
+					antiAliasing = (int)VpeAntiAliasing.Fxaa;
+					ssr = false; ssao = true; ssgi = false; bloom = true;
+					rtGlobalIllumination = false; rtReflections = false;
+					textureSize = TextureSizeHalf;
+					break;
+				case PresetMedium:
+					qualityLevel = QualityLevelByName("Balanced");
+					antiAliasing = (int)VpeAntiAliasing.Smaa;
+					ssr = true; ssao = true; ssgi = true; bloom = true;
+					rtGlobalIllumination = false; rtReflections = false;
+					textureSize = TextureSizeFull;
+					break;
+				case PresetHigh:
+					qualityLevel = QualityLevelByName("High Fidelity");
+					antiAliasing = (int)VpeAntiAliasing.Taa;
+					ssr = true; ssao = true; ssgi = true; bloom = true;
+					rtGlobalIllumination = false; rtReflections = false;
+					textureSize = TextureSizeFull;
+					break;
+				case PresetUltra:
+					qualityLevel = QualityLevelByName("Ray Tracing");
+					antiAliasing = (int)VpeAntiAliasing.Taa;
+					ssr = true; ssao = true; ssgi = true; bloom = true;
+					rtGlobalIllumination = true; rtReflections = true;
+					textureSize = TextureSizeFull;
+					break;
+			}
+		}
+
+		/// <summary>Copies the graphics + texture fields from another config (used to revert unapplied edits).</summary>
+		public void CopyGraphicsFrom(PlayerUserConfig o)
+		{
+			if (o == null) {
+				return;
+			}
+			graphicsPreset = o.graphicsPreset;
+			qualityLevel = o.qualityLevel;
+			displayMode = o.displayMode;
+			resWidth = o.resWidth;
+			resHeight = o.resHeight;
+			vSync = o.vSync;
+			frameRateLimit = o.frameRateLimit;
+			antiAliasing = o.antiAliasing;
+			ssr = o.ssr;
+			ssao = o.ssao;
+			ssgi = o.ssgi;
+			bloom = o.bloom;
+			rtGlobalIllumination = o.rtGlobalIllumination;
+			rtReflections = o.rtReflections;
+			textureSize = o.textureSize;
+			compressTextures = o.compressTextures;
+			compressCache = o.compressCache;
+		}
+
+		/// <summary>QualitySettings level index whose name matches (or contains) <paramref name="name"/>; -1 if none.</summary>
+		public static int QualityLevelByName(string name)
+		{
+			var names = QualitySettings.names;
+			for (var i = 0; i < names.Length; i++) {
+				if (string.Equals(names[i], name, StringComparison.OrdinalIgnoreCase)) {
+					return i;
+				}
+			}
+			for (var i = 0; i < names.Length; i++) {
+				if (names[i] != null && names[i].IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0) {
+					return i;
+				}
+			}
+			return -1;
 		}
 	}
 

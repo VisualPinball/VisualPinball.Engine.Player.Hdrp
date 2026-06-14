@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using UnityEngine;
 using VisualPinball.Unity.Simulation;
 
 namespace VisualPinball.Engine.Player
@@ -55,10 +56,15 @@ namespace VisualPinball.Engine.Player
 					}
 				}
 			}
+			// Only report presses while the window is focused; still track key state below so a press made
+			// while unfocused doesn't fire a stale edge the moment focus returns.
+			var focused = Application.isFocused;
 			foreach (var kv in _vks) {
 				foreach (var vk in kv.Value) {
 					if (_nowDown.Contains(vk) && !_downLast.Contains(vk)) {
-						pressed.Add(kv.Key);
+						if (focused) {
+							pressed.Add(kv.Key);
+						}
 						break; // one edge per nav action per frame
 					}
 				}

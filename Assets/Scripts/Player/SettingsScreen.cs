@@ -22,9 +22,11 @@ namespace VisualPinball.Engine.Player
 		private readonly Action _onTableFolderChanged;
 		private readonly Action _onBindingsChanged;
 		private readonly KeyCaptureSession _capture = new();
-		private readonly List<(string Value, Label Button)> _sizeOptions = new();
-		private readonly List<(bool Value, Label Button)> _compressionOptions = new();
-		private readonly List<(bool Value, Label Button)> _cacheCompressionOptions = new();
+		private readonly List<ChoiceRow> _graphicsRows = new();
+		private ScrollView _graphicsScroll;
+		private List<Vector2Int> _resolutions;
+		private Label _applyButton;
+		private bool _graphicsPending; // unapplied graphics edits (Apply commits, leaving Settings discards)
 		private readonly List<(Label Tab, VisualElement Content)> _tabs = new();
 		private readonly Dictionary<VisualElement, bool> _selected = new();
 		private readonly List<VisualElement> _inkElements = new();
@@ -58,6 +60,27 @@ namespace VisualPinball.Engine.Player
 			}
 		}
 
+		// One segmented choice row on the Graphics tab: its option buttons, a getter for the selected index
+		// (for the accent), and a setter run when an option is clicked or cycled.
+		private sealed class ChoiceRow
+		{
+			public readonly VisualElement Host;
+			public readonly List<Label> Buttons;
+			public readonly Func<int> Current;
+			public readonly Action<int> Select;
+			public readonly int Count;                       // number of options to cycle through
+			public readonly Func<int, string> StepperLabel;  // non-null = single-button stepper (updates its text)
+			public ChoiceRow(VisualElement host, List<Label> buttons, Func<int> current, Action<int> select, int count, Func<int, string> stepperLabel = null)
+			{
+				Host = host;
+				Buttons = buttons;
+				Current = current;
+				Select = select;
+				Count = count;
+				StepperLabel = stepperLabel;
+			}
+		}
+
 		public SettingsScreen(VisualElement root, PlayerUserConfig config, MenuInkStyle style,
 			Action onTableFolderChanged = null, Action onBindingsChanged = null)
 		{
@@ -77,10 +100,10 @@ namespace VisualPinball.Engine.Player
 			StylePanel();
 			BuildTabs();
 			BuildTableFolder();
-			BuildOptions();
+			BuildGraphics();
 			BuildKeys();
 			BuildSeparators();
-			RefreshSelection();
+			RefreshGraphics();
 			BuildNavOptions();
 		}
 
@@ -94,6 +117,7 @@ namespace VisualPinball.Engine.Player
 		public void Hide()
 		{
 			StopListening();
+			RevertPendingGraphics();
 			if (_root != null) {
 				_root.style.display = DisplayStyle.None;
 			}
@@ -144,7 +168,7 @@ namespace VisualPinball.Engine.Player
 		private void BuildTabs()
 		{
 			RegisterTab(_root.Q<Label>("tab-folders"), _root.Q<VisualElement>("tab-content-folders"));
-			RegisterTab(_root.Q<Label>("tab-performance"), _root.Q<VisualElement>("tab-content-performance"));
+			RegisterTab(_root.Q<Label>("tab-graphics"), _root.Q<VisualElement>("tab-content-graphics"));
 			RegisterTab(_root.Q<Label>("tab-keys"), _root.Q<VisualElement>("tab-content-keys"));
 			RegisterInkContainer(_root.Q<VisualElement>("settings-nav"));
 			ActivateTab(0);
@@ -236,59 +260,326 @@ namespace VisualPinball.Engine.Player
 
 		// ---------- options ----------
 
-		private void BuildOptions()
+		// The Graphics tab: a scrolling list of preset buttons + segmented option rows (display, quality,
+		// detail effects, textures). Each row is a ChoiceRow; clicking/cycling applies + persists it.
+		private void BuildGraphics()
 		{
-			var sizeHost = _root.Q<VisualElement>("texture-size-options");
-			if (sizeHost != null) {
-				AddSizeOption(sizeHost, "Full", PlayerUserConfig.TextureSizeFull);
-				AddSizeOption(sizeHost, "Half", PlayerUserConfig.TextureSizeHalf);
-				AddSizeOption(sizeHost, "Quarter", PlayerUserConfig.TextureSizeQuarter);
-				RegisterInkContainer(sizeHost);
+			var host = _root.Q<VisualElement>("tab-content-graphics");
+			if (host == null) {
+				return;
 			}
 
-			var compressionHost = _root.Q<VisualElement>("texture-compression-options");
-			if (compressionHost != null) {
-				AddCompressionOption(compressionHost, "On", true);
-				AddCompressionOption(compressionHost, "Off", false);
-				RegisterInkContainer(compressionHost);
+			var scroll = new ScrollView(ScrollViewMode.Vertical) {
+				verticalScrollerVisibility = ScrollerVisibility.Auto,
+				horizontalScrollerVisibility = ScrollerVisibility.Hidden
+			};
+			scroll.AddToClassList("keys-scroll");
+			host.Add(scroll);
+			_graphicsScroll = scroll;
+			var content = scroll.contentContainer;
+			var rayTracing = SystemInfo.supportsRayTracing;
+
+			// presets (Ultra only when the GPU supports ray tracing)
+			AddSectionTitle(content, "PRESETS");
+			var presetKeys = rayTracing
+				? new[] { PlayerUserConfig.PresetLow, PlayerUserConfig.PresetMedium, PlayerUserConfig.PresetHigh, PlayerUserConfig.PresetUltra }
+				: new[] { PlayerUserConfig.PresetLow, PlayerUserConfig.PresetMedium, PlayerUserConfig.PresetHigh };
+			var presetLabels = rayTracing
+				? new[] { "Low", "Medium", "High", "Ultra" }
+				: new[] { "Low", "Medium", "High" };
+			AddChoiceRow(content, "Quality Preset",
+				"A balanced starting point for your hardware; tweak anything below to taste.",
+				presetLabels,
+				() => Array.IndexOf(presetKeys, _config.graphicsPreset),
+				i => ApplyPreset(presetKeys[i]));
+
+			// display
+			AddSectionTitle(content, "DISPLAY");
+			AddChoiceRow(content, "Display Mode", "Fullscreen is fastest; Borderless is best for alt-tabbing.",
+				new[] { "Fullscreen", "Borderless", "Windowed" },
+				() => Mathf.Clamp(_config.displayMode, 0, 2),
+				i => SetGraphics(() => _config.displayMode = i));
+			EnsureResolutions();
+			AddStepperRow(content, "Resolution", "The output resolution. Lower it to boost performance.",
+				_resolutions.Count,
+				i => $"{_resolutions[i].x} × {_resolutions[i].y}",
+				ResolutionIndex,
+				i => SetGraphics(() => { _config.resWidth = _resolutions[i].x; _config.resHeight = _resolutions[i].y; }));
+			AddChoiceRow(content, "V-Sync", "Syncs to your display to remove tearing (caps the frame rate).",
+				new[] { "On", "Off" },
+				() => _config.vSync > 0 ? 0 : 1,
+				i => SetGraphics(() => _config.vSync = i == 0 ? 1 : 0));
+			AddChoiceRow(content, "Frame Rate Limit", "Cap the frame rate to save power and reduce heat.",
+				new[] { "Off", "60", "120", "144", "240" },
+				FrameRateIndex,
+				i => SetGraphics(() => _config.frameRateLimit = FrameRateValues[i]));
+
+			// quality (the pipeline-asset level; Ray Tracing level hidden without RT support)
+			AddSectionTitle(content, "QUALITY");
+			var levelLabels = new List<string>();
+			var levelIndices = new List<int>();
+			var names = QualitySettings.names;
+			for (var i = 0; i < names.Length; i++) {
+				if (!rayTracing && names[i] != null && names[i].IndexOf("Ray", StringComparison.OrdinalIgnoreCase) >= 0) {
+					continue;
+				}
+				levelLabels.Add(names[i]);
+				levelIndices.Add(i);
+			}
+			AddChoiceRow(content, "Quality Level",
+				"The render pipeline preset — drives upscaling (DLSS), MSAA and which effects are available.",
+				levelLabels.ToArray(),
+				() => {
+					var cur = _config.qualityLevel < 0 ? QualitySettings.GetQualityLevel() : _config.qualityLevel;
+					var idx = levelIndices.IndexOf(cur);
+					return idx < 0 ? 0 : idx;
+				},
+				i => SetGraphics(() => _config.qualityLevel = levelIndices[i]));
+			AddChoiceRow(content, "Anti-aliasing", "Smooths jagged edges. TAA is the highest quality.",
+				new[] { "Off", "FXAA", "SMAA", "TAA" },
+				() => Mathf.Clamp(_config.antiAliasing, 0, 3),
+				i => SetGraphics(() => _config.antiAliasing = i));
+
+			// detail effects (live Volume toggles)
+			AddSectionTitle(content, "DETAIL");
+			AddToggleRow(content, "Screen-Space Reflections", "Reflections on shiny surfaces.",
+				() => _config.ssr, v => _config.ssr = v);
+			AddToggleRow(content, "Ambient Occlusion", "Soft contact shadows in crevices.",
+				() => _config.ssao, v => _config.ssao = v);
+			AddToggleRow(content, "Screen-Space GI", "Bounced indirect lighting.",
+				() => _config.ssgi, v => _config.ssgi = v);
+			AddToggleRow(content, "Bloom", "Glow around bright lights.",
+				() => _config.bloom, v => _config.bloom = v);
+			if (rayTracing) {
+				AddToggleRow(content, "Ray-Traced GI", "Hardware ray-traced global illumination (Ray Tracing level).",
+					() => _config.rtGlobalIllumination, v => _config.rtGlobalIllumination = v);
+				AddToggleRow(content, "Ray-Traced Reflections", "Hardware ray-traced reflections (Ray Tracing level).",
+					() => _config.rtReflections, v => _config.rtReflections = v);
 			}
 
-			var cacheCompressionHost = _root.Q<VisualElement>("cache-compression-options");
-			if (cacheCompressionHost != null) {
-				AddCacheCompressionOption(cacheCompressionHost, "On", true);
-				AddCacheCompressionOption(cacheCompressionHost, "Off", false);
-				RegisterInkContainer(cacheCompressionHost);
+			// textures (moved from the old Performance tab)
+			AddSectionTitle(content, "TEXTURES");
+			AddChoiceRow(content, "Texture Size", "Smaller textures load faster and use less video memory.",
+				new[] { "Full", "Half", "Quarter" },
+				TextureSizeIndex,
+				i => SetGraphics(() => _config.textureSize = TextureSizeValues[i]));
+			AddToggleRow(content, "Texture Compression", "A quarter of the video memory, virtually identical.",
+				() => _config.compressTextures, v => _config.compressTextures = v);
+			AddToggleRow(content, "Compress Disk Cache", "Stores prepared textures compressed (~60% smaller).",
+				() => _config.compressCache, v => _config.compressCache = v);
+
+			var note = new Label("Changes are previewed here; press Apply to apply and save them. Texture and quality-level changes take effect the next time a table is loaded.");
+			note.AddToClassList("settings-note");
+			note.style.color = new Color(_fg.r, _fg.g, _fg.b, 0.65f);
+			content.Add(note);
+
+			// Apply footer — graphics edits stay pending (previewed in the UI) until Apply commits them.
+			var footer = new VisualElement();
+			footer.AddToClassList("graphics-footer");
+			_applyButton = new Label("Apply");
+			_applyButton.AddToClassList("graphics-apply");
+			footer.Add(_applyButton);
+			MarkInkButton(_applyButton);
+			_applyButton.RegisterCallback<ClickEvent>(_ => ApplyChanges());
+			host.Add(footer);
+			RegisterInkContainer(footer);
+			MarkGraphicsPending(false);
+		}
+
+		private static readonly int[] FrameRateValues = { 0, 60, 120, 144, 240 };
+		private static readonly string[] TextureSizeValues = {
+			PlayerUserConfig.TextureSizeFull, PlayerUserConfig.TextureSizeHalf, PlayerUserConfig.TextureSizeQuarter
+		};
+
+		private int FrameRateIndex()
+		{
+			for (var i = 0; i < FrameRateValues.Length; i++) {
+				if (FrameRateValues[i] == _config.frameRateLimit) {
+					return i;
+				}
+			}
+			return 0;
+		}
+
+		private void EnsureResolutions()
+		{
+			if (_resolutions != null) {
+				return;
+			}
+			_resolutions = new List<Vector2Int>();
+			foreach (var r in Screen.resolutions) {
+				var v = new Vector2Int(r.width, r.height);
+				if (!_resolutions.Contains(v)) {
+					_resolutions.Add(v);
+				}
+			}
+			if (_resolutions.Count == 0) {
+				_resolutions.Add(new Vector2Int(Screen.width, Screen.height));
 			}
 		}
 
-		private void AddSizeOption(VisualElement host, string label, string value)
+		private int ResolutionIndex()
 		{
-			var button = MakeOption(host, label);
-			button.RegisterCallback<ClickEvent>(_ => {
-				_config.textureSize = value;
-				SaveAndApply();
-			});
-			_sizeOptions.Add((value, button));
+			EnsureResolutions();
+			var w = _config.resWidth > 0 ? _config.resWidth : Screen.width;
+			var h = _config.resHeight > 0 ? _config.resHeight : Screen.height;
+			var idx = _resolutions.FindIndex(r => r.x == w && r.y == h);
+			return idx < 0 ? _resolutions.Count - 1 : idx;
 		}
 
-		private void AddCompressionOption(VisualElement host, string label, bool value)
+		private int TextureSizeIndex() => _config.textureSize switch {
+			PlayerUserConfig.TextureSizeHalf => 1,
+			PlayerUserConfig.TextureSizeQuarter => 2,
+			_ => 0,
+		};
+
+		private void ApplyPreset(string preset)
 		{
-			var button = MakeOption(host, label);
-			button.RegisterCallback<ClickEvent>(_ => {
-				_config.compressTextures = value;
-				SaveAndApply();
-			});
-			_compressionOptions.Add((value, button));
+			_config.ApplyGraphicsPreset(preset);
+			RefreshGraphics();
+			MarkGraphicsPending(true);
 		}
 
-		private void AddCacheCompressionOption(VisualElement host, string label, bool value)
+		// A section header (uppercase) + a separator, matching the Keys tab.
+		private void AddSectionTitle(VisualElement content, string text)
 		{
-			var button = MakeOption(host, label);
+			var t = new Label(text);
+			t.AddToClassList("keys-section-title");
+			t.style.color = _fg;
+			content.Add(t);
+			content.Add(MakeSeparator());
+		}
+
+		// A labeled row with N segmented option buttons; current() drives the accent, onSelect(i) runs on
+		// click/cycle. Registered as a graphics row for refresh + controller nav.
+		private void AddChoiceRow(VisualElement content, string title, string desc, string[] labels, Func<int> current, Action<int> onSelect)
+		{
+			var row = new VisualElement();
+			row.AddToClassList("settings-row");
+
+			var textCol = new VisualElement();
+			textCol.AddToClassList("settings-row-text");
+			var t = new Label(title);
+			t.AddToClassList("settings-row-title");
+			t.style.color = _fg;
+			textCol.Add(t);
+			if (!string.IsNullOrEmpty(desc)) {
+				var d = new Label(desc);
+				d.AddToClassList("settings-row-desc");
+				d.style.color = new Color(_fg.r, _fg.g, _fg.b, 0.65f);
+				textCol.Add(d);
+			}
+			row.Add(textCol);
+
+			var host = new VisualElement();
+			host.AddToClassList("settings-options");
+			var buttons = new List<Label>();
+			for (var i = 0; i < labels.Length; i++) {
+				var button = MakeOption(host, labels[i]);
+				var idx = i;
+				button.RegisterCallback<ClickEvent>(_ => onSelect(idx));
+				buttons.Add(button);
+			}
+			row.Add(host);
+			RegisterInkContainer(host);
+			content.Add(row);
+
+			_graphicsRows.Add(new ChoiceRow(host, buttons, current, onSelect, labels.Length));
+		}
+
+		// A row with a single button whose text is the current value; clicking/cycling steps through `count`
+		// options (used for the long resolution list).
+		private void AddStepperRow(VisualElement content, string title, string desc, int count, Func<int, string> label, Func<int> current, Action<int> onSelect)
+		{
+			var row = new VisualElement();
+			row.AddToClassList("settings-row");
+
+			var textCol = new VisualElement();
+			textCol.AddToClassList("settings-row-text");
+			var t = new Label(title);
+			t.AddToClassList("settings-row-title");
+			t.style.color = _fg;
+			textCol.Add(t);
+			if (!string.IsNullOrEmpty(desc)) {
+				var d = new Label(desc);
+				d.AddToClassList("settings-row-desc");
+				d.style.color = new Color(_fg.r, _fg.g, _fg.b, 0.65f);
+				textCol.Add(d);
+			}
+			row.Add(textCol);
+
+			var host = new VisualElement();
+			host.AddToClassList("settings-options");
+			var button = MakeOption(host, count > 0 ? label(Mathf.Clamp(current(), 0, count - 1)) : "—");
 			button.RegisterCallback<ClickEvent>(_ => {
-				_config.compressCache = value;
-				SaveAndApply();
+				if (count > 0) {
+					onSelect((current() + 1) % count);
+				}
 			});
-			_cacheCompressionOptions.Add((value, button));
+			row.Add(host);
+			RegisterInkContainer(host);
+			content.Add(row);
+
+			_graphicsRows.Add(new ChoiceRow(host, new List<Label> { button }, current, onSelect, count, label));
+		}
+
+		private void AddToggleRow(VisualElement content, string title, string desc, Func<bool> get, Action<bool> set)
+		{
+			AddChoiceRow(content, title, desc, new[] { "On", "Off" },
+				() => get() ? 0 : 1,
+				i => SetGraphics(() => set(i == 0)));
+		}
+
+		// Records a single graphics edit: update the value + UI and mark it pending. Nothing is applied or
+		// saved until Apply is pressed (or discarded when Settings is left).
+		private void SetGraphics(Action change)
+		{
+			change();
+			_config.graphicsPreset = PlayerUserConfig.PresetCustom;
+			RefreshGraphics();
+			MarkGraphicsPending(true);
+		}
+
+		// Apply: commit the pending graphics edits (persist + apply to the running session).
+		private void ApplyChanges()
+		{
+			PlayerUserConfigStore.Save(_config);
+			_config.ApplyCookSettings();
+			_config.ApplyGraphics();
+			MarkGraphicsPending(false);
+		}
+
+		private void MarkGraphicsPending(bool pending)
+		{
+			_graphicsPending = pending;
+			SetButtonSelected(_applyButton, pending); // accent the Apply button while there are changes
+		}
+
+		// Discards unapplied graphics edits, reverting the config to the last saved/applied state.
+		private void RevertPendingGraphics()
+		{
+			if (!_graphicsPending) {
+				return;
+			}
+			_config.CopyGraphicsFrom(PlayerUserConfigStore.Load());
+			RefreshGraphics();
+			MarkGraphicsPending(false);
+		}
+
+		private void RefreshGraphics()
+		{
+			foreach (var row in _graphicsRows) {
+				if (row.StepperLabel != null) {
+					if (row.Buttons.Count > 0 && row.Count > 0) {
+						row.Buttons[0].text = row.StepperLabel(Mathf.Clamp(row.Current(), 0, row.Count - 1));
+					}
+					continue;
+				}
+				var cur = row.Current();
+				for (var i = 0; i < row.Buttons.Count; i++) {
+					SetButtonSelected(row.Buttons[i], i == cur);
+				}
+			}
 		}
 
 		private Label MakeOption(VisualElement host, string text)
@@ -300,31 +591,11 @@ namespace VisualPinball.Engine.Player
 			return button;
 		}
 
-		private void SaveAndApply()
-		{
-			PlayerUserConfigStore.Save(_config);
-			_config.ApplyCookSettings();
-			RefreshSelection();
-		}
-
-		private void RefreshSelection()
-		{
-			foreach (var (value, button) in _sizeOptions) {
-				SetButtonSelected(button, _config.textureSize == value);
-			}
-			foreach (var (value, button) in _compressionOptions) {
-				SetButtonSelected(button, _config.compressTextures == value);
-			}
-			foreach (var (value, button) in _cacheCompressionOptions) {
-				SetButtonSelected(button, _config.compressCache == value);
-			}
-		}
-
 		// ---------- separators ----------
 
 		private void BuildSeparators()
 		{
-			foreach (var name in new[] { "tab-content-folders", "tab-content-performance" }) {
+			foreach (var name in new[] { "tab-content-folders" }) {
 				var content = _root.Q<VisualElement>(name);
 				if (content == null) {
 					continue;
@@ -626,15 +897,20 @@ namespace VisualPinball.Engine.Player
 			}
 			_tabOptions.Add(folders);
 
-			// Performance (each row's segmented group; Select cycles the value)
-			var perf = new List<NavOption>();
-			var sizeHost = _root.Q<VisualElement>("texture-size-options");
-			var compHost = _root.Q<VisualElement>("texture-compression-options");
-			var cacheHost = _root.Q<VisualElement>("cache-compression-options");
-			if (sizeHost != null) perf.Add(new NavOption(sizeHost, CycleTextureSize));
-			if (compHost != null) perf.Add(new NavOption(compHost, ToggleTextureCompression));
-			if (cacheHost != null) perf.Add(new NavOption(cacheHost, ToggleCacheCompression));
-			_tabOptions.Add(perf);
+			// Graphics (each row; Select cycles to the next value) + the Apply button
+			var graphics = new List<NavOption>();
+			foreach (var row in _graphicsRows) {
+				var r = row;
+				graphics.Add(new NavOption(r.Host, () => {
+					if (r.Count > 0) {
+						r.Select((r.Current() + 1) % r.Count);
+					}
+				}, _graphicsScroll));
+			}
+			if (_applyButton != null) {
+				graphics.Add(new NavOption(_applyButton, ApplyChanges));
+			}
+			_tabOptions.Add(graphics);
 
 			// Keys (each binding row; Select starts a rebind)
 			var keys = new List<NavOption>();
@@ -653,26 +929,6 @@ namespace VisualPinball.Engine.Player
 			} else if (!FolderPicker.IsSupported && _folderField != null) {
 				ApplyFolder(_folderField.value);
 			}
-		}
-
-		private void CycleTextureSize()
-		{
-			var order = new[] { PlayerUserConfig.TextureSizeFull, PlayerUserConfig.TextureSizeHalf, PlayerUserConfig.TextureSizeQuarter };
-			var cur = Array.IndexOf(order, _config.textureSize);
-			_config.textureSize = order[((cur < 0 ? 0 : cur) + 1) % order.Length];
-			SaveAndApply();
-		}
-
-		private void ToggleTextureCompression()
-		{
-			_config.compressTextures = !_config.compressTextures;
-			SaveAndApply();
-		}
-
-		private void ToggleCacheCompression()
-		{
-			_config.compressCache = !_config.compressCache;
-			SaveAndApply();
 		}
 
 		// ---------- ink button plumbing ----------

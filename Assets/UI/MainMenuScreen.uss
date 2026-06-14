@@ -329,6 +329,24 @@
 	margin-left: 1px;
 }
 
+/* ---------- graphics: Apply footer ---------- */
+
+.graphics-footer {
+	flex-shrink: 0;
+	flex-direction: row;
+	justify-content: flex-end;
+	padding-top: 14px;
+}
+
+/* the Apply button: a hand-drawn ink button (fill drawn from C#), accented while changes are pending */
+.graphics-apply {
+	-unity-font-definition: url("../Fonts/librefranklin-semibold.ttf");
+	font-size: 20px;
+	padding: 13px 44px;
+	background-size: 100% 100%;
+	-unity-text-align: middle-center;
+}
+
 /* ---------- loading overlay ---------- */
 
 .loading-overlay {

@@ -162,6 +162,7 @@ namespace VisualPinball.Engine.Player
 			EnsurePanelSettings();
 			_config = PlayerUserConfigStore.Load();
 			_config.ApplyCookSettings();
+			_config.ApplyGraphics();
 			ApplyInputBindings();
 			// Resolve the thumbnail cache dir on the main thread (Application.* isn't safe off-thread).
 			TableThumbnailCache.Initialize();
@@ -235,6 +236,9 @@ namespace VisualPinball.Engine.Player
 		{
 			// pick up any live edits to the menu UI style fields (cheap; guarded by a hash)
 			ApplyInkStyle(initial: false);
+
+			// Gate native (gameplay) input on window focus so background key presses don't reach the game.
+			NativeInputManager.AppFocused = Application.isFocused;
 
 			if (_inGame) {
 				// A table is running: only watch for the exit-table key (and drive the pause dialog).
@@ -1693,6 +1697,7 @@ namespace VisualPinball.Engine.Player
 				// ("Optimizing textures…"), which takes noticeably longer than cached loads
 				var progress = new Progress<RuntimePackageLoadProgress>(UpdateLoadingOverlay);
 				await reader.ImportIntoScene(tableParent, progress);
+				_config?.ApplyEffects(); // push the graphics effects onto the freshly-loaded table's Volume
 				HideLoadingOverlay();
 				// Hide the menu UI so the panel is transparent and the game shows. Keep this component
 				// ENABLED so Update() can watch for the exit-table key and open the in-game pause menu.
