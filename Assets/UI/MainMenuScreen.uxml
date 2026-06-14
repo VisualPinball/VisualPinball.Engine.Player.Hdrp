@@ -98,6 +98,10 @@
 			</ui:VisualElement>
 		</ui:VisualElement>
 
+		<ui:VisualElement name="about-screen" class="about-screen">
+			<ui:Label name="about-text" class="about-text" />
+		</ui:VisualElement>
+
 		<ui:Label name="status-label" class="status-label" />
 
 		<ui:VisualElement name="loading-overlay" class="loading-overlay">

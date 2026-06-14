@@ -24,6 +24,13 @@ namespace VisualPinball.Engine.Player
 			FillWavy(mgc.painter2D, pts, rough, wave, seed, fill, false, default, 0f);
 		}
 
+		/// A wavy rounded-rect outline with no fill — the focus ring drawn behind the active element.
+		public static void Outline(MeshGenerationContext mgc, Rect r, Color color, float thickness, float rough, float wave, float radius, int seed)
+		{
+			var pts = RoundedRect(r, radius, rough + thickness * 0.5f + 0.5f);
+			FillWavy(mgc.painter2D, pts, rough, wave, seed, Color.clear, true, color, thickness);
+		}
+
 		/// The paper card: paper fill + a wavy ink border.
 		public static void Panel(MeshGenerationContext mgc, Rect r, Color paper, Color ink, float rough, float wave, float border, float radius, int seed)
 		{

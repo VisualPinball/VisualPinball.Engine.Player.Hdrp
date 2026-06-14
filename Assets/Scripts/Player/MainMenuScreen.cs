@@ -75,6 +75,15 @@ namespace VisualPinball.Engine.Player
 		private readonly List<Label> _navInkButtons = new();
 		private Label _backArrow;
 		private VisualElement _topNav;
+		// directional navigation (driven by the bound flipper/start/exit keys)
+		private readonly Label[] _topNavItems = new Label[4]; // Games, Settings, About, Quit
+		private int _topNavIndex;
+		private MenuNavInput _navInput;
+		private bool _navEngaged; // becomes true once the user drives the menu with the bound keys
+		private readonly HashSet<MenuNavInput.Nav> _navPressed = new();
+		private VisualElement _aboutScreen;
+		private Label _aboutText;
+		private VisualElement _navRing;
 		private int _styleHash = int.MinValue;
 
 		private UIDocument _document;
@@ -148,6 +157,8 @@ namespace VisualPinball.Engine.Player
 		private void ApplyInputBindings()
 		{
 			NativeInputManager.ConfiguredBindings = InputBindingCatalog.BuildBindingList(_config);
+			_navInput ??= new MenuNavInput();
+			_navInput.Configure(_config); // menu navigation uses the same bound keys
 		}
 
 		private void Start()
@@ -210,18 +221,26 @@ namespace VisualPinball.Engine.Player
 			// pick up any live edits to the menu UI style fields (cheap; guarded by a hash)
 			ApplyInkStyle(initial: false);
 
-			// While a table is importing, freeze the carousel: per-frame layout and the halftone
-			// blit would otherwise compete with the import for main-thread and GPU time.
-			if (_tables.Count == 0 || _launching) {
-				return;
-			}
+			PollNavigation();
+			UpdateNavRing();
+
 			if (_settingsOpen) {
 				// keep the halftone backdrop alive behind the settings panel
 				UpdateBackground();
 				PositionBgLayers();
 				return;
 			}
-			HandleInput();
+			if (_topNavIndex >= 2) {
+				// About / Quit placeholder: just keep the backdrop alive
+				UpdateBackground();
+				PositionBgLayers();
+				return;
+			}
+			// Games (carousel). While a table is importing, freeze the carousel: per-frame layout and the
+			// halftone blit would otherwise compete with the import for main-thread and GPU time.
+			if (_tables.Count == 0 || _launching) {
+				return;
+			}
 			_timeSinceNav += Time.deltaTime;
 			_scrollOffset = Mathf.Lerp(_scrollOffset, _selectedIndex, 1f - Mathf.Exp(-scrollLerpSpeed * Time.deltaTime));
 			if (Mathf.Abs(_scrollOffset - _selectedIndex) < 0.0005f) {
@@ -232,23 +251,54 @@ namespace VisualPinball.Engine.Player
 			PositionBgLayers();
 		}
 
-		private void HandleInput()
+		// Polls the bound nav keys and drives the menu: upper flippers cycle the top section; Left/Right +
+		// Start + Exit drive the active section (carousel / settings tabs+options / quit confirm).
+		private void PollNavigation()
 		{
-			if (_launching) {
+			if (_navInput == null || _launching) {
 				return;
 			}
-			// The player project uses the Input System package (legacy UnityEngine.Input is disabled).
-			var keyboard = Keyboard.current;
-			if (keyboard == null) {
+			// While the Keys screen is listening for a rebind, swallow nav so the pressed key only rebinds.
+			if (_settingsScreen != null && _settingsScreen.IsCapturingKey) {
+				_navInput.Poll(_navPressed);
 				return;
 			}
-			if (keyboard.rightShiftKey.wasPressedThisFrame) {
-				_selectedIndex = Mathf.Min(_tables.Count - 1, _selectedIndex + 1);
-			} else if (keyboard.leftShiftKey.wasPressedThisFrame) {
-				_selectedIndex = Mathf.Max(0, _selectedIndex - 1);
-			} else if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame) {
-				LaunchSelected();
+			_navInput.Poll(_navPressed);
+			if (_navPressed.Count == 0) {
+				return;
 			}
+			_navEngaged = true;
+			if (_settingsOpen && _settingsScreen != null && !_settingsScreen.IsNavActive) {
+				_settingsScreen.BeginNav(); // user engaged nav while Settings was open (e.g. opened by mouse)
+			}
+
+			// upper flippers always cycle the top section (Games / Settings / About / Quit)
+			if (_navPressed.Contains(MenuNavInput.Nav.UpperLeft)) {
+				SetTopSection(_topNavIndex - 1);
+			}
+			if (_navPressed.Contains(MenuNavInput.Nav.UpperRight)) {
+				SetTopSection(_topNavIndex + 1);
+			}
+
+			if (_settingsOpen) {
+				if (_navPressed.Contains(MenuNavInput.Nav.Left)) _settingsScreen.NavLeft();
+				if (_navPressed.Contains(MenuNavInput.Nav.Right)) _settingsScreen.NavRight();
+				if (_navPressed.Contains(MenuNavInput.Nav.Select)) _settingsScreen.NavSelect();
+				if (_navPressed.Contains(MenuNavInput.Nav.Back) && _settingsScreen.NavBack()) {
+					SetTopSection(0); // backed out of the tabs -> return to Games
+				}
+			} else if (_topNavIndex == 3) { // Quit
+				if (_navPressed.Contains(MenuNavInput.Nav.Select)) Quit();
+				else if (_navPressed.Contains(MenuNavInput.Nav.Back)) SetTopSection(0);
+			} else if (_topNavIndex == 2) { // About
+				if (_navPressed.Contains(MenuNavInput.Nav.Back) || _navPressed.Contains(MenuNavInput.Nav.Select)) SetTopSection(0);
+			} else if (_tables.Count > 0) { // Games (carousel)
+				if (_navPressed.Contains(MenuNavInput.Nav.Right)) _selectedIndex = Mathf.Min(_tables.Count - 1, _selectedIndex + 1);
+				if (_navPressed.Contains(MenuNavInput.Nav.Left)) _selectedIndex = Mathf.Max(0, _selectedIndex - 1);
+				if (_navPressed.Contains(MenuNavInput.Nav.Select)) LaunchSelected();
+			}
+
+			_topNav?.MarkDirtyRepaint();
 		}
 
 		// ---------- data ----------
@@ -348,16 +398,26 @@ namespace VisualPinball.Engine.Player
 			}
 			_navGames = root.Q<Label>("nav-games");
 			_navSettings = root.Q<Label>("nav-settings");
+			var navAbout = root.Q<Label>("nav-about");
+			var navQuit = root.Q<Label>("nav-quit");
 			StyleNavButton(_navGames, active: true);
 			StyleNavButton(_navSettings, active: false);
-			StyleNavButton(root.Q<Label>("nav-about"), active: false);
-			StyleNavButton(root.Q<Label>("nav-quit"), active: false);
+			StyleNavButton(navAbout, active: false);
+			StyleNavButton(navQuit, active: false);
+			_topNavItems[0] = _navGames;
+			_topNavItems[1] = _navSettings;
+			_topNavItems[2] = navAbout;
+			_topNavItems[3] = navQuit;
 			RegisterNavContainer(topNav);
 
-			root.Q<Label>("nav-quit")?.RegisterCallback<ClickEvent>(_ => Quit());
-			_navGames?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));
-			_navSettings?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: true));
-			root.Q<Label>("nav-about")?.RegisterCallback<ClickEvent>(_ => SetStatus("About — coming soon."));
+			_navGames?.RegisterCallback<ClickEvent>(_ => SetTopSection(0));
+			_navSettings?.RegisterCallback<ClickEvent>(_ => SetTopSection(1));
+			navAbout?.RegisterCallback<ClickEvent>(_ => SetTopSection(2));
+			navQuit?.RegisterCallback<ClickEvent>(_ => Quit());
+
+			_aboutScreen = root.Q<VisualElement>("about-screen");
+			_aboutText = root.Q<Label>("about-text");
+			BuildNavRing(root);
 
 			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, _inkStyle, RefreshTables, ApplyInputBindings);
 			// up-arrow returns from settings to the carousel
@@ -376,30 +436,52 @@ namespace VisualPinball.Engine.Player
 
 		// Switches between the table carousel and the settings section. The halftone background
 		// keeps animating behind both.
-		private void ShowSection(bool settings)
+		private void ShowSection(bool settings) => SetTopSection(settings ? 1 : 0);
+
+		// Master top-section switch (Games / Settings / About / Quit), used by both mouse clicks and the
+		// upper-flipper cycle. Wraps the index, toggles the right screen, and moves the nav highlight.
+		private void SetTopSection(int index)
 		{
-			if (_launching || _settingsOpen == settings) {
+			if (_launching) {
 				return;
 			}
+			index = (index % 4 + 4) % 4;
+			_topNavIndex = index;
+			bool games = index == 0, settings = index == 1, about = index == 2, quit = index == 3;
+			bool placeholder = about || quit; // About + Quit share the centered placeholder card
+
 			_settingsOpen = settings;
 			if (settings) {
 				_settingsScreen?.Show();
-				if (_stage != null) {
-					_stage.style.display = DisplayStyle.None;
-				}
-				if (_emptyState != null) {
-					_emptyState.style.display = DisplayStyle.None;
-				}
 			} else {
 				_settingsScreen?.Hide();
-				if (_stage != null) {
-					_stage.style.display = DisplayStyle.Flex;
-				}
-				// re-show the empty state if there are still no tables
-				UpdateEmptyState();
 			}
-			SetNavActive(_navGames, !settings);
-			SetNavActive(_navSettings, settings);
+			if (_stage != null) {
+				_stage.style.display = games ? DisplayStyle.Flex : DisplayStyle.None;
+			}
+			if (_aboutScreen != null) {
+				_aboutScreen.style.display = placeholder ? DisplayStyle.Flex : DisplayStyle.None;
+			}
+			if (placeholder && _aboutText != null) {
+				_aboutText.text = about
+					? "Visual Pinball Engine\nPlayer\n\nAbout — coming soon."
+					: "Quit the player?\n\nPress Start to confirm.";
+			}
+			if (games) {
+				UpdateEmptyState();
+			} else if (_emptyState != null) {
+				_emptyState.style.display = DisplayStyle.None;
+			}
+
+			for (var i = 0; i < _topNavItems.Length; i++) {
+				SetNavActive(_topNavItems[i], i == index);
+			}
+
+			if (settings && _navEngaged) {
+				_settingsScreen?.BeginNav();
+			} else {
+				_settingsScreen?.EndNav();
+			}
 		}
 
 		// ---------- empty state ----------
@@ -687,6 +769,52 @@ namespace VisualPinball.Engine.Player
 				_navSelected[label] = active;
 				_topNav?.MarkDirtyRepaint();
 			}
+		}
+
+		private Label CurrentTopNavItem =>
+			_topNavIndex >= 0 && _topNavIndex < _topNavItems.Length ? _topNavItems[_topNavIndex] : null;
+
+		// A hand-drawn focus ring (accent outline) that frames the currently focused nav element. Added as
+		// the last child of the screen so it draws on top, outlining (not covering) the element it marks.
+		private void BuildNavRing(VisualElement root)
+		{
+			_navRing = new VisualElement { name = "nav-ring", pickingMode = PickingMode.Ignore };
+			_navRing.style.position = Position.Absolute;
+			_navRing.style.display = DisplayStyle.None;
+			_navRing.generateVisualContent += mgc => {
+				var r = new Rect(0f, 0f, _navRing.layout.width, _navRing.layout.height);
+				if (r.width < 6f || r.height < 6f) {
+					return;
+				}
+				InkPainter.Outline(mgc, r, _inkStyle.Accent, 3f, _inkStyle.ButtonRough, _inkStyle.ButtonWave, _inkStyle.ButtonRadius + 3f, 8123);
+			};
+			root.Add(_navRing);
+		}
+
+		// Each frame, parks the focus ring over the active nav element (the active top item, or the focused
+		// settings tab/option), so it follows tab slides and list scrolling. Hidden until the user engages
+		// the bound nav keys.
+		private void UpdateNavRing()
+		{
+			if (_navRing == null) {
+				return;
+			}
+			VisualElement focus = null;
+			if (_navEngaged && !_launching) {
+				focus = _settingsOpen ? (_settingsScreen?.CurrentFocusElement ?? CurrentTopNavItem) : CurrentTopNavItem;
+			}
+			var wb = focus?.worldBound ?? default;
+			if (focus == null || float.IsNaN(wb.x) || wb.width < 2f || wb.height < 2f) {
+				_navRing.style.display = DisplayStyle.None;
+				return;
+			}
+			const float pad = 7f;
+			_navRing.style.display = DisplayStyle.Flex;
+			_navRing.style.left = wb.xMin - pad;
+			_navRing.style.top = wb.yMin - pad;
+			_navRing.style.width = wb.width + pad * 2f;
+			_navRing.style.height = wb.height + pad * 2f;
+			_navRing.MarkDirtyRepaint();
 		}
 
 		// Draws the back up-arrow as a chunky hand-drawn ink shape (light, so it reads on the dark backdrop).

@@ -34,6 +34,30 @@ namespace VisualPinball.Engine.Player
 		private Label _listeningButton;
 		private NativeInputApi.InputAction _listeningAction;
 
+		// --- directional navigation (driven from MainMenuScreen via the bound flipper/start/exit keys) ---
+		private enum NavZone { Tabs, Options }
+		private readonly List<List<NavOption>> _tabOptions = new();
+		private readonly List<(NativeInputApi.InputAction Action, Label Button)> _keyBindButtons = new();
+		private ScrollView _keysScroll;
+		private bool _navActive;
+		private NavZone _navZone = NavZone.Tabs;
+		private int _navOption;
+
+		// One focusable option within a tab: the element to ring, the action to run on Select, and the
+		// ScrollView to scroll it into view (for the long Keys list).
+		private readonly struct NavOption
+		{
+			public readonly VisualElement Focus;
+			public readonly Action Activate;
+			public readonly ScrollView Scroll;
+			public NavOption(VisualElement focus, Action activate, ScrollView scroll = null)
+			{
+				Focus = focus;
+				Activate = activate;
+				Scroll = scroll;
+			}
+		}
+
 		public SettingsScreen(VisualElement root, PlayerUserConfig config, MenuInkStyle style,
 			Action onTableFolderChanged = null, Action onBindingsChanged = null)
 		{
@@ -57,6 +81,7 @@ namespace VisualPinball.Engine.Player
 			BuildKeys();
 			BuildSeparators();
 			RefreshSelection();
+			BuildNavOptions();
 		}
 
 		public void Show()
@@ -191,13 +216,7 @@ namespace VisualPinball.Engine.Player
 
 			if (_browseButton != null) {
 				MarkInkButton(_browseButton); // not selectable -> always ink fill
-				_browseButton.clicked += () => {
-					if (FolderPicker.TryPick("Choose your VPE table folder", _config?.tableFolderPath, out var chosen)) {
-						ApplyFolder(chosen);
-					} else if (!FolderPicker.IsSupported && _folderField != null) {
-						ApplyFolder(_folderField.value);
-					}
-				};
+				_browseButton.clicked += OpenFolderPicker;
 			}
 			RegisterInkContainer(_root.Q<VisualElement>(className: "settings-folder"));
 		}
@@ -352,6 +371,7 @@ namespace VisualPinball.Engine.Player
 			};
 			scroll.AddToClassList("keys-scroll");
 			host.Add(scroll);
+			_keysScroll = scroll;
 			var content = scroll.contentContainer;
 
 			foreach (var section in InputBindingCatalog.Sections) {
@@ -390,6 +410,7 @@ namespace VisualPinball.Engine.Player
 			bind.AddToClassList("keys-bind-btn");
 			cols.Add(bind);
 			MarkInkButton(bind);
+			_keyBindButtons.Add((info.Action, bind));
 
 			var clear = new Label("✕");
 			clear.AddToClassList("keys-clear-btn");
@@ -490,6 +511,169 @@ namespace VisualPinball.Engine.Player
 		}
 
 		private static string LabelOrDash(string s) => string.IsNullOrEmpty(s) ? "—" : s;
+
+		// ---------- directional navigation ----------
+
+		public bool IsCapturingKey => _listeningButton != null;
+		public bool IsNavActive => _navActive;
+
+		// The element the focus ring should frame (read by MainMenuScreen): the focused tab or option.
+		public VisualElement CurrentFocusElement
+		{
+			get
+			{
+				if (!_navActive) {
+					return null;
+				}
+				if (_navZone == NavZone.Tabs) {
+					return _activeTab >= 0 && _activeTab < _tabs.Count ? _tabs[_activeTab].Tab : null;
+				}
+				var opts = CurrentTabOptions();
+				return opts != null && _navOption >= 0 && _navOption < opts.Count ? opts[_navOption].Focus : null;
+			}
+		}
+
+		// Begins (or restarts) controller nav on this screen: focus the tab rail at the current tab.
+		public void BeginNav()
+		{
+			_navActive = true;
+			_navZone = NavZone.Tabs;
+			_navOption = 0;
+			if (_activeTab < 0) {
+				ActivateTab(0);
+			}
+		}
+
+		public void EndNav()
+		{
+			_navActive = false;
+			StopListening();
+		}
+
+		public void NavLeft() => NavMove(-1);
+		public void NavRight() => NavMove(+1);
+
+		private void NavMove(int dir)
+		{
+			if (!_navActive) {
+				return;
+			}
+			if (_navZone == NavZone.Tabs) {
+				var n = _tabs.Count;
+				if (n > 0) {
+					ActivateTab(((_activeTab + dir) % n + n) % n); // wrap through Folders / Performance / Keys
+				}
+			} else {
+				var opts = CurrentTabOptions();
+				if (opts != null && opts.Count > 0) {
+					_navOption = Mathf.Clamp(_navOption + dir, 0, opts.Count - 1);
+					ScrollFocusedIntoView();
+				}
+			}
+		}
+
+		// Start/Plunge: from the tabs, drop focus into the options column; on an option, activate it
+		// (cycle the value / open the picker / start a key rebind).
+		public void NavSelect()
+		{
+			if (!_navActive) {
+				return;
+			}
+			var opts = CurrentTabOptions();
+			if (opts == null || opts.Count == 0) {
+				return;
+			}
+			if (_navZone == NavZone.Tabs) {
+				_navZone = NavZone.Options;
+				_navOption = 0;
+				ScrollFocusedIntoView();
+			} else if (_navOption >= 0 && _navOption < opts.Count) {
+				opts[_navOption].Activate?.Invoke();
+			}
+		}
+
+		// Exit/Back: from options -> back to the tabs (consumed); from the tabs -> tell the caller to leave Settings.
+		public bool NavBack()
+		{
+			if (_navActive && _navZone == NavZone.Options) {
+				StopListening();
+				_navZone = NavZone.Tabs;
+				return false;
+			}
+			return true;
+		}
+
+		private List<NavOption> CurrentTabOptions() =>
+			_activeTab >= 0 && _activeTab < _tabOptions.Count ? _tabOptions[_activeTab] : null;
+
+		private void ScrollFocusedIntoView()
+		{
+			var opts = CurrentTabOptions();
+			if (opts != null && _navOption >= 0 && _navOption < opts.Count) {
+				opts[_navOption].Scroll?.ScrollTo(opts[_navOption].Focus);
+			}
+		}
+
+		// Builds the per-tab list of focusable options (mirrors the tab order registered in BuildTabs).
+		private void BuildNavOptions()
+		{
+			_tabOptions.Clear();
+
+			// Folders
+			var folders = new List<NavOption>();
+			if (_browseButton != null) {
+				folders.Add(new NavOption(_browseButton, OpenFolderPicker));
+			}
+			_tabOptions.Add(folders);
+
+			// Performance (each row's segmented group; Select cycles the value)
+			var perf = new List<NavOption>();
+			var sizeHost = _root.Q<VisualElement>("texture-size-options");
+			var compHost = _root.Q<VisualElement>("texture-compression-options");
+			var cacheHost = _root.Q<VisualElement>("cache-compression-options");
+			if (sizeHost != null) perf.Add(new NavOption(sizeHost, CycleTextureSize));
+			if (compHost != null) perf.Add(new NavOption(compHost, ToggleTextureCompression));
+			if (cacheHost != null) perf.Add(new NavOption(cacheHost, ToggleCacheCompression));
+			_tabOptions.Add(perf);
+
+			// Keys (each binding row; Select starts a rebind)
+			var keys = new List<NavOption>();
+			foreach (var (action, button) in _keyBindButtons) {
+				var a = action;
+				var b = button;
+				keys.Add(new NavOption(b, () => BeginCapture(a, b), _keysScroll));
+			}
+			_tabOptions.Add(keys);
+		}
+
+		private void OpenFolderPicker()
+		{
+			if (FolderPicker.TryPick("Choose your VPE table folder", _config?.tableFolderPath, out var chosen)) {
+				ApplyFolder(chosen);
+			} else if (!FolderPicker.IsSupported && _folderField != null) {
+				ApplyFolder(_folderField.value);
+			}
+		}
+
+		private void CycleTextureSize()
+		{
+			var order = new[] { PlayerUserConfig.TextureSizeFull, PlayerUserConfig.TextureSizeHalf, PlayerUserConfig.TextureSizeQuarter };
+			var cur = Array.IndexOf(order, _config.textureSize);
+			_config.textureSize = order[((cur < 0 ? 0 : cur) + 1) % order.Length];
+			SaveAndApply();
+		}
+
+		private void ToggleTextureCompression()
+		{
+			_config.compressTextures = !_config.compressTextures;
+			SaveAndApply();
+		}
+
+		private void ToggleCacheCompression()
+		{
+			_config.compressCache = !_config.compressCache;
+			SaveAndApply();
+		}
 
 		// ---------- ink button plumbing ----------
 

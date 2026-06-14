@@ -404,6 +404,27 @@
 	margin-left: 16px;
 }
 
+/* ---------- about / quit placeholder ---------- */
+
+.about-screen {
+	position: absolute;
+	left: 0;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+}
+
+.about-text {
+	-unity-font-definition: url("../Fonts/librefranklin-bold.ttf");
+	font-size: 32px;
+	color: rgba(255, 255, 255, 0.92);
+	-unity-text-align: middle-center;
+	white-space: normal;
+}
+
 /* ---------- empty state (no tables) ---------- */
 
 .empty-state {

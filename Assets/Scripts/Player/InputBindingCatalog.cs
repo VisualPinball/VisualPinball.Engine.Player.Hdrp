@@ -106,6 +106,22 @@ namespace VisualPinball.Engine.Player
 			return result;
 		}
 
+		/// <summary>The effective keyboard VK for an action (override or default); false if cleared/unbound.</summary>
+		public static bool TryEffectiveKeyboardVk(PlayerUserConfig config, NativeInputApi.InputAction action, out int vk)
+		{
+			var a = (int)action;
+			var entry = config?.keyBindings?.FirstOrDefault(e => e.action == a);
+			if (entry != null) {
+				if (entry.keyboardAssigned) {
+					vk = entry.keyboardVk;
+					return true;
+				}
+				vk = 0; // explicitly cleared
+				return false;
+			}
+			return DefaultVkByAction().TryGetValue(a, out vk);
+		}
+
 		/// <summary>Label shown for an action's keyboard binding: override label, "" if cleared, else default.</summary>
 		public static string EffectiveKeyboardLabel(PlayerUserConfig config, NativeInputApi.InputAction action)
 		{
