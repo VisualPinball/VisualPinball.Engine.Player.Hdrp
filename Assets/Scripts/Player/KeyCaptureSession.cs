@@ -39,13 +39,13 @@ namespace VisualPinball.Engine.Player
 					onResult(null); // cancel
 					return;
 				}
-				if (!KeyCodeMap.TryToVk(code, out var vk)) {
+				// Resolve to the logical VK the game matches against (layout-aware for character keys).
+				if (!KeyCodeMap.TryResolveCapturedVk(code, ctrl.displayName, out var vk)) {
 					Debug.LogWarning($"[Keys] Unmapped key, ignored: {code}");
 					onResult(null);
 					return;
 				}
-				var label = !string.IsNullOrEmpty(ctrl.displayName) ? ctrl.displayName : KeyCodeMap.Label(code);
-				onResult(new Result(vk, label));
+				onResult(new Result(vk, KeyCodeMap.LabelForVk(vk)));
 			});
 		}
 

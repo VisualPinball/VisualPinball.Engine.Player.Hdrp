@@ -112,7 +112,7 @@ namespace VisualPinball.Engine.Player
 			var a = (int)action;
 			var entry = config?.keyBindings?.FirstOrDefault(e => e.action == a);
 			if (entry != null) {
-				return entry.keyboardAssigned ? entry.keyboardLabel : string.Empty;
+				return entry.keyboardAssigned ? KeyCodeMap.LabelForVk(entry.keyboardVk) : string.Empty;
 			}
 			return DefaultVkByAction().TryGetValue(a, out var vk) ? KeyCodeMap.LabelForVk(vk) : string.Empty;
 		}
