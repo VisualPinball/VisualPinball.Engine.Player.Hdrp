@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -1525,19 +1524,12 @@ namespace VisualPinball.Engine.Player
 			}
 			_paused = true;
 			_pauseOption = 1; // default focus on "Continue" so a stray Select doesn't quit the table
+			// Capture the live frame BEFORE freezing time so HDRP exposure is at its converged value.
+			CaptureGameToPauseBg();
 			_pauseSim = FindFirstObjectByType<VisualPinball.Unity.Simulation.SimulationThreadComponent>();
 			_pauseSim?.PauseSimulation();
 			Time.timeScale = 0f;
 			AudioListener.pause = true;
-			StartCoroutine(CapturePauseBackground());
-		}
-
-		private IEnumerator CapturePauseBackground()
-		{
-			// Capture at end of frame: the game has rendered its (now frozen) frame and the menu root is
-			// still hidden, so we grab the clean game image before showing the dialog over it.
-			yield return new WaitForEndOfFrame();
-			CaptureGameToPauseBg();
 			if (_document != null) {
 				_document.rootVisualElement.style.display = DisplayStyle.Flex;
 			}
@@ -1548,6 +1540,9 @@ namespace VisualPinball.Engine.Player
 			RepaintPauseButtons();
 		}
 
+		// Renders the (now frozen) game camera into a RenderTexture and runs it through the halftone shader
+		// for the pause background. Uses the SRP render-request API — HDRP-correct, since
+		// ScreenCapture.CaptureScreenshotIntoRenderTexture grabs black under HDRP.
 		private void CaptureGameToPauseBg()
 		{
 			if (!EnsureBgResources()) {
@@ -1561,10 +1556,28 @@ namespace VisualPinball.Engine.Player
 				_gameShotRt = MakeRenderTexture(w, h);
 				_pauseRt = MakeRenderTexture(w, h);
 			}
-			ScreenCapture.CaptureScreenshotIntoRenderTexture(_gameShotRt);
+
+			var cam = ResolveGameCamera();
+			if (cam != null) {
+				// fully-qualified: VisualPinball.Unity also defines a RenderPipeline type
+				var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = _gameShotRt };
+				if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) {
+					// HDRP needs several frames for exposure/temporal effects to converge, else the capture
+					// comes out dark — mirror the package screenshot generator's warm-up loop.
+					for (var i = 0; i < 16; i++) {
+						cam.SubmitRenderRequest(request);
+					}
+				} else {
+					var prev = cam.targetTexture;
+					cam.targetTexture = _gameShotRt;
+					cam.Render();
+					cam.targetTexture = prev;
+				}
+			}
+
 			_bgMaterial.SetFloat("_DotSize", Mathf.Max(2f, bgDotSize));
-			_bgMaterial.SetFloat("_Angle", bgAngle);
-			_bgMaterial.SetFloat("_Zoom", Mathf.Max(0.01f, bgZoom));
+			_bgMaterial.SetFloat("_Angle", 0f);            // pause: no rotation (the capture is already upright)
+			_bgMaterial.SetFloat("_Zoom", 1f);             // pause: no zoom — show the full screenshot 1:1
 			_bgMaterial.SetFloat("_EdgeAA", Mathf.Max(0.01f, bgEdgeAA));
 			_bgMaterial.SetColor("_PaperColor", bgPaperColor);
 			_bgMaterial.SetColor("_InkColor", bgInkColor);
@@ -1574,6 +1587,21 @@ namespace VisualPinball.Engine.Player
 			if (_pauseBg != null) {
 				_pauseBg.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(_pauseRt));
 			}
+		}
+
+		// The camera rendering the game to the screen (the one to snapshot for the pause background).
+		private static Camera ResolveGameCamera()
+		{
+			var cam = Camera.main;
+			if (cam != null && cam.isActiveAndEnabled) {
+				return cam;
+			}
+			foreach (var c in Camera.allCameras) {
+				if (c != null && c.isActiveAndEnabled && c.targetTexture == null) {
+					return c;
+				}
+			}
+			return cam;
 		}
 
 		// Continue: close the dialog and resume the table.
