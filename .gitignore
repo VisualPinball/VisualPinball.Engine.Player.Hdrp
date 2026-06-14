@@ -102,4 +102,7 @@ InitTestScene*.unity*
 
 /Assets/Screenshots
 /.idea/**
+/Build~/**
+
 AGENTS.md
+CLAUDE.md
