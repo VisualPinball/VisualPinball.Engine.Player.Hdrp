@@ -64,7 +64,7 @@ MonoBehaviour:
       m_Values: 000200000004000000080000
       m_SchemaId:
         m_Id: With3Levels
-    supportDecals: 0
+    supportDecals: 1
     supportDecalLayers: 1
     supportSurfaceGradient: 0
     decalNormalBufferHP: 0
