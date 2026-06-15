@@ -90,6 +90,10 @@ namespace VisualPinball.Engine.Player
 		private bool _inGame;  // a table is running (this screen stays enabled to catch the exit-table key)
 		private bool _paused;  // the pause dialog is open
 		private VisualPinball.Unity.Simulation.SimulationThreadComponent _pauseSim;
+		// Root GameObject returned by ImportIntoScene for the running table — the handle we destroy on
+		// exit. (tableParent is unassigned, so the table sits at the scene root; sweeping tableParent's
+		// children destroys nothing, which leaked every launched table.)
+		private GameObject _loadedTable;
 		private VisualElement _pauseScreen;
 		private VisualElement _pauseBg;
 		private VisualElement _pauseDialog;
@@ -1654,6 +1658,15 @@ namespace VisualPinball.Engine.Player
 
 			_pauseSim?.StopSimulation();
 			_pauseSim = null;
+
+			// Destroy exactly the table we loaded (the root ImportIntoScene returned). This is the real
+			// fix for the leak: tableParent is null, so the table lives at the scene root and the old
+			// tableParent-child sweep below never touched it.
+			if (_loadedTable != null) {
+				Destroy(_loadedTable);
+				_loadedTable = null;
+			}
+			// Defensive: also clear anything parented under tableParent, if it ever gets wired up.
 			if (tableParent != null) {
 				for (var i = tableParent.childCount - 1; i >= 0; i--) {
 					Destroy(tableParent.GetChild(i).gameObject);
@@ -1706,12 +1719,18 @@ namespace VisualPinball.Engine.Player
 			_launching = true;
 			ShowLoadingOverlay(title);
 			try {
+				// Defensive: never stack two tables (Exit should already have cleared the previous one).
+				if (_loadedTable != null) {
+					Destroy(_loadedTable);
+					_loadedTable = null;
+				}
 				tableSelected?.Invoke(path);
 				var reader = new RuntimePackageReader(path);
 				// drive the loading dialog; the first load of a table also cooks its textures
 				// ("Optimizing textures…"), which takes noticeably longer than cached loads
 				var progress = new Progress<RuntimePackageLoadProgress>(UpdateLoadingOverlay);
-				await reader.ImportIntoScene(tableParent, progress);
+				// Keep the returned root so ExitTable can tear exactly this table down.
+				_loadedTable = await reader.ImportIntoScene(tableParent, progress);
 				_config?.ApplyEffects(); // push the graphics effects onto the freshly-loaded table's Volume
 				HideLoadingOverlay();
 				// Hide the menu UI so the panel is transparent and the game shows. Keep this component
