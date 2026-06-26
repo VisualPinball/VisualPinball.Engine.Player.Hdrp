@@ -99,8 +99,9 @@ namespace VisualPinball.Engine.Player
 		private VisualElement _pauseDialog;
 		private VisualElement _pauseButtonsHost;
 		private Label _pauseTitle;
-		private readonly Label[] _pauseButtons = new Label[3]; // Exit Table, Continue, Table Settings
+		private readonly Label[] _pauseButtons = new Label[4]; // Exit Table, Continue, Table Settings, Settings
 		private int _pauseOption = 1;
+		private bool _pauseSettingsOpen; // the full Settings screen is open over the paused game
 		private RenderTexture _gameShotRt;
 		private RenderTexture _pauseRt;
 		private int _styleHash = int.MinValue;
@@ -452,9 +453,16 @@ namespace VisualPinball.Engine.Player
 			CreatePerfOverlay();
 
 			_settingsScreen = new SettingsScreen(root.Q<VisualElement>("settings-screen"), _config, _inkStyle, RefreshTables, ApplyInputBindings);
-			// up-arrow returns from settings to the carousel
+			// up-arrow returns from settings to the carousel — or, when opened from the pause menu, to the
+			// pause dialog
 			var backArrow = root.Q<Label>("settings-back-arrow");
-			backArrow?.RegisterCallback<ClickEvent>(_ => ShowSection(settings: false));
+			backArrow?.RegisterCallback<ClickEvent>(_ => {
+				if (_pauseSettingsOpen) {
+					ClosePauseSettings();
+				} else {
+					ShowSection(settings: false);
+				}
+			});
 			RegisterArrow(backArrow);
 
 			BindLoadingOverlay(root);
@@ -859,6 +867,9 @@ namespace VisualPinball.Engine.Player
 		private VisualElement NavFocusTarget()
 		{
 			if (_inGame) {
+				if (_paused && _pauseSettingsOpen) {
+					return _settingsScreen != null && _settingsScreen.IsFocusVisible ? _settingsScreen.CurrentFocusElement : null;
+				}
 				return _paused && _pauseOption >= 0 && _pauseOption < _pauseButtons.Length ? _pauseButtons[_pauseOption] : null;
 			}
 			if (_navEngaged && !_launching && _settingsOpen) {
@@ -1481,7 +1492,7 @@ namespace VisualPinball.Engine.Player
 				};
 			}
 
-			var labels = new[] { "Exit Table", "Continue", "Table Settings" };
+			var labels = new[] { "Exit Table", "Continue", "Table Settings", "Settings" };
 			for (var i = 0; i < _pauseButtons.Length; i++) {
 				var b = new Label(labels[i]);
 				b.AddToClassList("pause-btn");
@@ -1528,14 +1539,30 @@ namespace VisualPinball.Engine.Player
 				return;
 			}
 			_navInput.Poll(_navPressed);
-			if (_paused) {
-				if (_navPressed.Contains(MenuNavInput.Nav.Left)) PauseNavMove(-1);
-				if (_navPressed.Contains(MenuNavInput.Nav.Right)) PauseNavMove(+1);
-				if (_navPressed.Contains(MenuNavInput.Nav.Select)) PauseActivate(_pauseOption);
-				if (_navPressed.Contains(MenuNavInput.Nav.Back)) ResumePause();
-			} else if (_navPressed.Contains(MenuNavInput.Nav.Back)) {
-				EnterPause();
+			if (!_paused) {
+				if (_navPressed.Contains(MenuNavInput.Nav.Back)) {
+					EnterPause();
+				}
+				return;
 			}
+
+			if (_pauseSettingsOpen) {
+				// Drive the full Settings screen (same model as the main-menu settings nav). While the Keys
+				// tab is listening for a rebind, swallow nav so the pressed key only rebinds.
+				if (_settingsScreen == null || _settingsScreen.IsCapturingKey) {
+					return;
+				}
+				if (_navPressed.Contains(MenuNavInput.Nav.Left)) _settingsScreen.NavLeft();
+				if (_navPressed.Contains(MenuNavInput.Nav.Right)) _settingsScreen.NavRight();
+				if (_navPressed.Contains(MenuNavInput.Nav.Select)) _settingsScreen.NavSelect();
+				if (_navPressed.Contains(MenuNavInput.Nav.Back) && _settingsScreen.NavBack()) ClosePauseSettings();
+				return;
+			}
+
+			if (_navPressed.Contains(MenuNavInput.Nav.Left)) PauseNavMove(-1);
+			if (_navPressed.Contains(MenuNavInput.Nav.Right)) PauseNavMove(+1);
+			if (_navPressed.Contains(MenuNavInput.Nav.Select)) PauseActivate(_pauseOption);
+			if (_navPressed.Contains(MenuNavInput.Nav.Back)) ResumePause();
 		}
 
 		// Pauses the running table (physics + PinMAME via the sim thread, plus Unity timing + audio), then
@@ -1634,6 +1661,7 @@ namespace VisualPinball.Engine.Player
 				return;
 			}
 			_paused = false;
+			HidePauseSettings();
 			if (_pauseScreen != null) {
 				_pauseScreen.style.display = DisplayStyle.None;
 			}
@@ -1652,6 +1680,7 @@ namespace VisualPinball.Engine.Player
 			AudioListener.pause = false;
 			_paused = false;
 			_inGame = false;
+			HidePauseSettings();
 			if (_pauseScreen != null) {
 				_pauseScreen.style.display = DisplayStyle.None;
 			}
@@ -1690,9 +1719,58 @@ namespace VisualPinball.Engine.Player
 		private void PauseActivate(int index)
 		{
 			switch (index) {
-				case 0: ExitTable(); break;    // Exit Table
-				case 1: ResumePause(); break;  // Continue
+				case 0: ExitTable(); break;          // Exit Table
+				case 1: ResumePause(); break;        // Continue
 				// case 2: Table Settings — not implemented yet
+				case 3: OpenPauseSettings(); break;  // Settings (global player settings)
+			}
+		}
+
+		// Opens the full Settings screen over the paused game: hides the pause dialog (keeping the halftone
+		// backdrop), hides the stage so the panel fills the column, shows the settings panel on top, and routes
+		// nav into it. The panel renders above the pause backdrop because pause-screen sits before
+		// settings-screen in the UXML.
+		private void OpenPauseSettings()
+		{
+			if (_pauseSettingsOpen || _settingsScreen == null) {
+				return;
+			}
+			_pauseSettingsOpen = true;
+			if (_stage != null) {
+				_stage.style.display = DisplayStyle.None; // both are flex-grow:1 — hide stage so settings fills
+			}
+			if (_pauseDialog != null) {
+				_pauseDialog.style.display = DisplayStyle.None;
+			}
+			_settingsScreen.Show();
+			_settingsScreen.BeginNav();
+		}
+
+		// Backs out of the in-game Settings screen to the pause dialog. Discards any unapplied graphics edits
+		// (mirrors the main-menu back behaviour); applied changes were already committed via the Apply button.
+		private void ClosePauseSettings()
+		{
+			if (!_pauseSettingsOpen) {
+				return;
+			}
+			HidePauseSettings();
+			_pauseOption = 3; // return focus to the "Settings" button they came from
+			_pauseDialog?.MarkDirtyRepaint();
+			RepaintPauseButtons();
+		}
+
+		// Tears down the in-game Settings overlay and restores the pause dialog. Shared by the back action and
+		// by resume/exit (so the settings panel can't linger visible the next time the dialog opens).
+		private void HidePauseSettings()
+		{
+			if (!_pauseSettingsOpen) {
+				return;
+			}
+			_pauseSettingsOpen = false;
+			_settingsScreen?.EndNav();
+			_settingsScreen?.Hide();
+			if (_pauseDialog != null) {
+				_pauseDialog.style.display = DisplayStyle.Flex;
 			}
 		}
 

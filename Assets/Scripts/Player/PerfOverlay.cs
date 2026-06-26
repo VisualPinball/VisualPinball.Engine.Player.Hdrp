@@ -37,6 +37,7 @@ namespace VisualPinball.Engine.Player
 		private bool _frameTimingOk;
 
 		private float _fps, _cpuMs, _gpuMs;
+		private float _inputLatencyMs;
 		private float _textTimer;
 
 		private void Update()
@@ -108,16 +109,21 @@ namespace VisualPinball.Engine.Player
 				_physLabel.text = $"Phys  {snap.SimulationTickDurationUsec / 1000f:0.00} ms  · {speed:0.00}x";
 				_physLabel.style.color = speed > 0.01f && speed < 0.95f ? WarnColor : TextColor;
 
+				var inLat = _sim.SampleInputLatencyMs();
+				if (inLat > 0.01f) {
+					_inputLatencyMs = inLat;
+				}
 				var nowUsec = Stopwatch.GetTimestamp() * 1_000_000L / Stopwatch.Frequency;
-				var lat = snap.LastFlipperInputUsec > 0 && snap.LastCoilOutputUsec >= snap.LastFlipperInputUsec
-					? (snap.LastCoilOutputUsec - snap.LastFlipperInputUsec) / 1000f
-					: -1f;
 				var age = snap.PublishRealTimeUsec > 0 ? (nowUsec - snap.PublishRealTimeUsec) / 1000f : -1f;
+				var ageStr = age >= 0f ? $"  · age {age:0.0} ms" : "";
 				_latLabel.style.display = DisplayStyle.Flex;
-				_latLabel.text = lat >= 0f ? $"Input {lat:0.0} ms  · age {age:0.0} ms" : "Input  —";
+				_latLabel.text = _inputLatencyMs > 0f
+					? $"Input {_inputLatencyMs:0.0} ms{ageStr}"
+					: $"Input  — (flip){ageStr}";
 			} else {
 				_physLabel.style.display = DisplayStyle.None;
 				_latLabel.style.display = DisplayStyle.None;
+				_inputLatencyMs = 0f;
 			}
 		}
 
