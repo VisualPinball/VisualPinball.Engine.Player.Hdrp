@@ -329,6 +329,14 @@
       },
       "url": "https://packages.unity.com"
     },
+    "org.visualpinball.engine.dmd": {
+      "version": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "org.visualpinball.engine.unity": "0.0.1-preview.119"
+      }
+    },
     "org.visualpinball.engine.missionpinball": {
       "version": "file:../../VisualPinball.Engine.Mpf",
       "depth": 0,
@@ -339,14 +347,6 @@
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       }
     },
-    "org.visualpinball.engine.dmd": {
-      "version": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Unity",
-      "depth": 0,
-      "source": "local",
-      "dependencies": {
-        "org.visualpinball.engine.unity": "0.0.1-preview.119"
-      }
-    },
     "org.visualpinball.engine.pinmame": {
       "version": "file:../../VisualPinball.Engine.PinMAME/VisualPinball.Engine.PinMAME.Unity",
       "depth": 0,
@@ -354,6 +354,12 @@
       "dependencies": {
         "org.visualpinball.engine.unity": "0.0.1-preview.119"
       }
+    },
+    "org.visualpinball.engine.player": {
+      "version": "file:../../VisualPinball.Engine.Player",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {}
     },
     "org.visualpinball.engine.unity": {
       "version": "file:../../VisualPinball.Engine",

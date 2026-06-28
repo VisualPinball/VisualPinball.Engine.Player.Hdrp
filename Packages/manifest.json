@@ -11,6 +11,7 @@
     "com.unity.timeline": "1.8.12",
     "com.unity.ugui": "2.5.0",
     "com.unity.visualscripting": "1.9.11",
+    "org.visualpinball.engine.player": "file:../../VisualPinball.Engine.Player",
     "org.visualpinball.engine.missionpinball": "file:../../VisualPinball.Engine.Mpf",
     "org.visualpinball.engine.dmd": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Unity",
     "org.visualpinball.engine.pinmame": "file:../../VisualPinball.Engine.PinMAME/VisualPinball.Engine.PinMAME.Unity",

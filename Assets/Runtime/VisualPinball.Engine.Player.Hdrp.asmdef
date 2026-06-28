@@ -1,0 +1,21 @@
+{
+	"name": "VisualPinball.Engine.Player.Hdrp",
+	"rootNamespace": "VisualPinball.Unity",
+	"references": [
+		"VisualPinball.Engine",
+		"VisualPinball.Unity",
+		"Unity.Mathematics",
+		"Unity.RenderPipelines.Core.Runtime",
+		"Unity.RenderPipelines.HighDefinition.Runtime",
+		"Unity.RenderPipelines.HighDefinition.Config.Runtime"
+	],
+	"includePlatforms": [],
+	"excludePlatforms": [],
+	"allowUnsafeCode": true,
+	"overrideReferences": false,
+	"precompiledReferences": [],
+	"autoReferenced": true,
+	"defineConstraints": [],
+	"versionDefines": [],
+	"noEngineReferences": false
+}
