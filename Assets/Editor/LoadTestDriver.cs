@@ -47,6 +47,38 @@ namespace VisualPinball.Engine.Player.Editor
 		[MenuItem("VPE/Load Test/Launch T2 Direct")]
 		public static void LaunchT2Direct() => LaunchDirect("Terminator 2");
 
+		// Launches the Volley table (Visual Scripting game logic) through the real player flow
+		// (RuntimePackageReader via the main menu), so the visual scripting graphs are restored the
+		// same way the shipped player does it. Uses an explicit path so the launch doesn't depend on
+		// the player's configured table folder / populated carousel.
+		[MenuItem("VPE/Load Test/Launch Volley Direct")]
+		public static void LaunchVolleyDirect()
+			=> LaunchPathDirect(@"E:\_vpe-2025\_tables\Volley (Gottlieb 1976).vpe", "Volley");
+
+		// Loads a .vpe by explicit path through the menu's real runtime load path
+		// (MainMenuScreen.LaunchAsync -> RuntimePackageReader.ImportIntoScene), bypassing the
+		// carousel so automated launches work regardless of the configured tables folder.
+		private static void LaunchPathDirect(string path, string title)
+		{
+			var menu = Object.FindFirstObjectByType<MainMenuScreen>();
+			if (!menu) {
+				Debug.LogError("LoadTestDriver: no MainMenuScreen in scene (is the game running?).");
+				return;
+			}
+			if (!System.IO.File.Exists(path)) {
+				Debug.LogError($"LoadTestDriver: table not found at {path}.");
+				return;
+			}
+			var launchAsync = typeof(MainMenuScreen).GetMethod("LaunchAsync",
+				System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+			if (launchAsync == null) {
+				Debug.LogError("LoadTestDriver: MainMenuScreen.LaunchAsync not found; update LoadTestDriver.");
+				return;
+			}
+			Debug.Log($"LoadTestDriver: launching '{path}' directly via LaunchAsync.");
+			launchAsync.Invoke(menu, new object[] { path, title });
+		}
+
 		// Logs the resolved layout of the menu's top-level elements for debugging.
 		[MenuItem("VPE/Load Test/Dump Menu Layout")]
 		public static void DumpMenuLayout()
