@@ -34,6 +34,13 @@
       },
       "hash": "85c101f5329ec1b0c6f70cba44614166dd78f53c"
     },
+    "com.cysharp.unitask": {
+      "version": "2.5.11",
+      "depth": 0,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://upr.voltstro.dev"
+    },
     "com.unity.burst": {
       "version": "1.8.29",
       "depth": 1,
@@ -329,6 +336,50 @@
       },
       "url": "https://packages.unity.com"
     },
+    "dev.voltstro.nativearrayspanextensions": {
+      "version": "1.0.1",
+      "depth": 2,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://upr.voltstro.dev"
+    },
+    "dev.voltstro.unitywebbrowser": {
+      "version": "2.2.8",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {
+        "dev.voltstro.nativearrayspanextensions": "1.0.1",
+        "com.unity.nuget.newtonsoft-json": "3.2.1",
+        "com.cysharp.unitask": "2.5.10",
+        "org.nuget.voltrpc": "3.2.1"
+      },
+      "url": "https://upr.voltstro.dev"
+    },
+    "dev.voltstro.unitywebbrowser.engine.cef": {
+      "version": "2.2.8",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {
+        "dev.voltstro.unitywebbrowser": "2.2.8"
+      },
+      "url": "https://upr.voltstro.dev"
+    },
+    "dev.voltstro.unitywebbrowser.engine.cef.win.x64": {
+      "version": "2.2.8",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {
+        "dev.voltstro.unitywebbrowser.engine.cef": "2.2.8"
+      },
+      "url": "https://upr.voltstro.dev"
+    },
+    "org.nuget.voltrpc": {
+      "version": "3.2.1",
+      "depth": 2,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://upr.voltstro.dev"
+    },
     "org.visualpinball.engine.dmd": {
       "version": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Unity",
       "depth": 0,
@@ -343,6 +394,7 @@
       "source": "local",
       "dependencies": {
         "org.visualpinball.engine.unity": "0.0.1-preview.119",
+        "org.visualpinball.unity.webshow": "0.0.1-preview.1",
         "com.unity.textmeshpro": "5.0.0",
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       }
@@ -371,6 +423,9 @@
         "com.unity.cloud.gltfast": "6.10.1",
         "com.unity.formats.fbx": "4.1.2",
         "com.unity.inputsystem": "1.19.0",
+        "com.unity.modules.audio": "1.0.0",
+        "com.unity.modules.unitywebrequest": "1.0.0",
+        "com.unity.modules.unitywebrequestaudio": "1.0.0",
         "com.unity.nuget.newtonsoft-json": "3.2.1",
         "com.unity.ugui": "2.5.0",
         "com.unity.test-framework": "1.7.0"
@@ -383,7 +438,7 @@
       "dependencies": {
         "com.unity.render-pipelines.high-definition": "17.5.0",
         "com.unity.render-pipelines.high-definition-config": "17.5.0",
-        "org.visualpinball.engine.unity": "0.0.1-preview.182",
+        "org.visualpinball.engine.unity": "0.0.1-preview.184",
         "org.visualpinball.unity.assets": "0.0.1-preview.6"
       }
     },
@@ -393,7 +448,8 @@
       "source": "local",
       "dependencies": {
         "com.unity.visualscripting": "1.9.11",
-        "org.visualpinball.engine.unity": "0.0.1-preview.90"
+        "org.visualpinball.engine.unity": "0.0.1-preview.90",
+        "org.visualpinball.unity.webshow": "0.0.1-preview.1"
       }
     },
     "org.visualpinball.unity.assets": {
@@ -401,6 +457,18 @@
       "depth": 0,
       "source": "local",
       "dependencies": {}
+    },
+    "org.visualpinball.unity.webshow": {
+      "version": "file:../../VisualPinball.Unity.WebShow",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "org.visualpinball.engine.unity": "0.0.1-preview.119",
+        "com.unity.nuget.newtonsoft-json": "3.2.1",
+        "dev.voltstro.unitywebbrowser": "2.2.8",
+        "dev.voltstro.unitywebbrowser.engine.cef": "2.2.8",
+        "dev.voltstro.unitywebbrowser.engine.cef.win.x64": "2.2.8"
+      }
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
