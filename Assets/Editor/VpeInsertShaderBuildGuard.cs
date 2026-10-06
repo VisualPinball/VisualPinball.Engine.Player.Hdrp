@@ -21,8 +21,8 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 		public void OnPreprocessBuild(BuildReport report)
 		{
 			if (report.summary.platformGroup != BuildTargetGroup.Standalone) { return; }
-			RequireTemplate("VpeInsertHybridTemplate", "Visual Pinball/Insert Hybrid");
-			RequireTemplate("VpeInsertCoverTemplate", "Visual Pinball/Insert Cover");
+			RequireTemplate("VpeInsertHybridTemplate", "Pinball/Insert Hybrid");
+			RequireTemplate("VpeInsertCoverTemplate", "Pinball/Insert Cover");
 		}
 
 		private static void RequireTemplate(string assetName, string shaderName)
