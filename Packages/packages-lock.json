@@ -8,8 +8,8 @@
       "url": "https://packages.unity.com"
     },
     "com.bartofzo.nativetrees": {
-      "version": "0.1.10",
-      "depth": 0,
+      "version": "0.1.11",
+      "depth": 1,
       "source": "registry",
       "dependencies": {
         "com.unity.burst": "1.8.9",
@@ -255,6 +255,17 @@
         "com.unity.searcher": "4.9.3"
       }
     },
+    "com.unity.splines": {
+      "version": "2.8.4",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {
+        "com.unity.mathematics": "1.2.1",
+        "com.unity.modules.imgui": "1.0.0",
+        "com.unity.settings-manager": "1.0.3"
+      },
+      "url": "https://packages.unity.com"
+    },
     "com.unity.test-framework": {
       "version": "1.7.0",
       "depth": 1,
@@ -394,7 +405,6 @@
       "source": "local",
       "dependencies": {
         "org.visualpinball.engine.unity": "0.0.1-preview.119",
-        "org.visualpinball.unity.webshow": "0.0.1-preview.1",
         "com.unity.textmeshpro": "5.0.0",
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       }
@@ -404,6 +414,7 @@
       "depth": 0,
       "source": "local",
       "dependencies": {
+        "com.unity.nuget.newtonsoft-json": "3.2.1",
         "org.visualpinball.engine.unity": "0.0.1-preview.119"
       }
     },
@@ -418,7 +429,7 @@
       "depth": 0,
       "source": "local",
       "dependencies": {
-        "com.bartofzo.nativetrees": "0.1.10",
+        "com.bartofzo.nativetrees": "0.1.11",
         "com.unity.cloud.draco": "5.1.8",
         "com.unity.cloud.gltfast": "6.10.1",
         "com.unity.formats.fbx": "4.1.2",
@@ -427,6 +438,7 @@
         "com.unity.modules.unitywebrequest": "1.0.0",
         "com.unity.modules.unitywebrequestaudio": "1.0.0",
         "com.unity.nuget.newtonsoft-json": "3.2.1",
+        "com.unity.splines": "2.8.2",
         "com.unity.ugui": "2.5.0",
         "com.unity.test-framework": "1.7.0"
       }
@@ -438,8 +450,8 @@
       "dependencies": {
         "com.unity.render-pipelines.high-definition": "17.5.0",
         "com.unity.render-pipelines.high-definition-config": "17.5.0",
-        "org.visualpinball.engine.unity": "0.0.1-preview.184",
-        "org.visualpinball.unity.assets": "0.0.1-preview.6"
+        "org.visualpinball.engine.unity": "0.0.1-preview.206",
+        "org.visualpinball.unity.assets": "0.0.1-preview.10"
       }
     },
     "org.visualpinball.engine.unity.visualscripting": {
@@ -448,8 +460,7 @@
       "source": "local",
       "dependencies": {
         "com.unity.visualscripting": "1.9.11",
-        "org.visualpinball.engine.unity": "0.0.1-preview.90",
-        "org.visualpinball.unity.webshow": "0.0.1-preview.1"
+        "org.visualpinball.engine.unity": "0.0.1-preview.90"
       }
     },
     "org.visualpinball.unity.assets": {

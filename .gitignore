@@ -107,3 +107,6 @@ InitTestScene*.unity*
 AGENTS.md
 CLAUDE.md
 _plans/**
+
+# Local environment assets
+/Assets/Environment/
