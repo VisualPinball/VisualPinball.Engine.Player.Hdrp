@@ -16,6 +16,9 @@
     "org.visualpinball.engine.missionpinball": "file:../../VisualPinball.Engine.Mpf",
     "org.visualpinball.unity.webshow": "file:../../VisualPinball.Unity.WebShow",
     "org.visualpinball.engine.dmd": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Unity",
+    "org.visualpinball.engine.dmd.player": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Player",
+    "org.visualpinball.engine.pinup": "file:../../VisualPinball.Engine.PinUp/VisualPinball.Engine.PinUp.Unity",
+    "org.visualpinball.engine.pinup.player": "file:../../VisualPinball.Engine.PinUp/VisualPinball.Engine.PinUp.Player",
     "org.visualpinball.engine.pinmame": "file:../../VisualPinball.Engine.PinMAME/VisualPinball.Engine.PinMAME.Unity",
     "org.visualpinball.engine.unity": "file:../../VisualPinball.Engine",
     "org.visualpinball.engine.unity.hdrp": "file:../../VisualPinball.Unity.Hdrp",
@@ -55,6 +58,7 @@
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0"
   },
+  "testables": ["org.visualpinball.engine.unity"],
   "scopedRegistries": [
     {
       "name": "Visual Pinball Engine",

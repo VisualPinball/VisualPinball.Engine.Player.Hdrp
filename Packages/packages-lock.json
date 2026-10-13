@@ -396,7 +396,16 @@
       "depth": 0,
       "source": "local",
       "dependencies": {
-        "org.visualpinball.engine.unity": "0.0.1-preview.119"
+        "org.visualpinball.engine.unity": "0.0.1-preview.212"
+      }
+    },
+    "org.visualpinball.engine.dmd.player": {
+      "version": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Player",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "org.visualpinball.engine.unity": "0.0.1-preview.212",
+        "org.visualpinball.engine.dmd": "0.0.1-preview.2"
       }
     },
     "org.visualpinball.engine.missionpinball": {
@@ -415,14 +424,39 @@
       "source": "local",
       "dependencies": {
         "com.unity.nuget.newtonsoft-json": "3.2.1",
-        "org.visualpinball.engine.unity": "0.0.1-preview.119"
+        "org.visualpinball.engine.unity": "0.0.1-preview.212"
+      }
+    },
+    "org.visualpinball.engine.pinup": {
+      "version": "file:../../VisualPinball.Engine.PinUp/VisualPinball.Engine.PinUp.Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.nuget.newtonsoft-json": "3.2.2",
+        "com.unity.ugui": "2.5.0",
+        "com.unity.modules.audio": "1.0.0",
+        "com.unity.modules.unitywebrequestaudio": "1.0.0",
+        "com.unity.modules.video": "1.0.0",
+        "com.unity.modules.imageconversion": "1.0.0"
+      }
+    },
+    "org.visualpinball.engine.pinup.player": {
+      "version": "file:../../VisualPinball.Engine.PinUp/VisualPinball.Engine.PinUp.Player",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "org.visualpinball.engine.unity": "0.0.1-preview.212",
+        "org.visualpinball.engine.pinup": "0.2.0"
       }
     },
     "org.visualpinball.engine.player": {
       "version": "file:../../VisualPinball.Engine.Player",
       "depth": 0,
       "source": "local",
-      "dependencies": {}
+      "dependencies": {
+        "org.visualpinball.engine.unity": "0.0.1-preview.212",
+        "com.unity.nuget.newtonsoft-json": "3.2.1"
+      }
     },
     "org.visualpinball.engine.unity": {
       "version": "file:../../VisualPinball.Engine",
