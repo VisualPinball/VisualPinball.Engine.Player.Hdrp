@@ -391,6 +391,16 @@
       "dependencies": {},
       "url": "https://upr.voltstro.dev"
     },
+    "org.visualpinball.engine.b2sbackglass": {
+      "version": "file:../../VisualPinball.Engine.B2sBackglass/VisualPinball.Engine.B2sBackglass.Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.nuget.newtonsoft-json": "3.2.1",
+        "com.unity.modules.audio": "1.0.0",
+        "org.visualpinball.engine.unity": "0.0.1-preview.212"
+      }
+    },
     "org.visualpinball.engine.dmd": {
       "version": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Unity",
       "depth": 0,
