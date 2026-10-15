@@ -111,6 +111,9 @@ _plans/**
 # Local environment assets
 /Assets/Environment/
 
-# Build info written by VPE on every build
+# Build info and error reporting config written by VPE on every build
 /[Aa]ssets/VpeGenerated/
 /[Aa]ssets/VpeGenerated.meta
+
+# The Sentry DSN for local builds (or set VPE_SENTRY_DSN)
+/sentry-dsn.txt
