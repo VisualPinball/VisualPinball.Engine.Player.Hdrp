@@ -110,3 +110,7 @@ _plans/**
 
 # Local environment assets
 /Assets/Environment/
+
+# Build info written by VPE on every build
+/[Aa]ssets/VpeGenerated/
+/[Aa]ssets/VpeGenerated.meta
