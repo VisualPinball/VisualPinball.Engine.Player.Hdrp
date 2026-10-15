@@ -384,6 +384,13 @@
       },
       "url": "https://upr.voltstro.dev"
     },
+    "io.sentry.unity": {
+      "version": "https://github.com/getsentry/unity.git#4.10.3",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "0f9db21273bed4aa52ea10e1b6d2406998f69515"
+    },
     "org.nuget.voltrpc": {
       "version": "3.2.1",
       "depth": 2,
