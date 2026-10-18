@@ -312,7 +312,7 @@ MonoBehaviour:
       maxCubeReflectionOnScreen: 64
       maxPlanarReflectionOnScreen: 4
       maxDecalsOnScreen: 128
-      maxLightsPerClusterCell: 4
+      maxLightsPerClusterCell: 8
       maxLocalVolumetricFogSize: 32
       maxLocalVolumetricFogOnScreen: 64
     hdShadowInitParams:
@@ -322,7 +322,7 @@ MonoBehaviour:
       directionalShadowFilteringQuality: 0
       areaShadowFilteringQuality: 0
       punctualLightShadowAtlas:
-        shadowAtlasResolution: 4096
+        shadowAtlasResolution: 2048
         shadowAtlasDepthBits: 16
         useDynamicViewportRescale: 1
       areaLightShadowAtlas:
@@ -345,7 +345,7 @@ MonoBehaviour:
         m_SchemaId:
           m_Id: With4Levels
       maxDirectionalShadowMapResolution: 2048
-      maxPunctualShadowMapResolution: 2048
+      maxPunctualShadowMapResolution: 1024
       maxAreaShadowMapResolution: 1024
       supportScreenSpaceShadows: 0
       supportContactShadows: 1
@@ -365,10 +365,12 @@ MonoBehaviour:
       lutFormat: 52
       bufferFormat: 74
     dynamicResolutionSettings:
-      enabled: 0
-      useMipBias: 0
+      enabled: 1
+      useMipBias: 1
       advancedUpscalersByPriority: 
-      advancedUpscalerNames: []
+      advancedUpscalerNames:
+      - DLSS
+      - FSR2
       DLSSPerfQualitySetting: 0
       DLSSInjectionPoint: 0
       TAAUInjectionPoint: 0
@@ -388,11 +390,11 @@ MonoBehaviour:
       FSR2InjectionPoint: 0
       fsrOverrideSharpness: 0
       fsrSharpness: 0.92
-      maxPercentage: 50
-      minPercentage: 50
+      maxPercentage: 100
+      minPercentage: 30
       dynResType: 1
       upsampleFilter: 3
-      forceResolution: 1
+      forceResolution: 0
       forcedPercentage: 100
       lowResTransparencyMinimumThreshold: 0
       rayTracingHalfResThreshold: 50

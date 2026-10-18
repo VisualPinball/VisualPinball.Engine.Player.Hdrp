@@ -301,14 +301,14 @@ MonoBehaviour:
       reflectionProbeTexLastValidCubeMip: 3
       reflectionProbeTexLastValidPlanarMip: 0
       reflectionProbeDecreaseResToFit: 1
-      skyReflectionSize: 512
+      skyReflectionSize: 1024
       skyLightingOverrideLayerMask:
         serializedVersion: 2
         m_Bits: 0
       supportFabricConvolution: 0
       maxDirectionalLightsOnScreen: 4
-      maxPunctualLightsOnScreen: 64
-      maxAreaLightsOnScreen: 8
+      maxPunctualLightsOnScreen: 512
+      maxAreaLightsOnScreen: 64
       maxCubeReflectionOnScreen: 64
       maxPlanarReflectionOnScreen: 4
       maxDecalsOnScreen: 512
@@ -316,20 +316,20 @@ MonoBehaviour:
       maxLocalVolumetricFogSize: 32
       maxLocalVolumetricFogOnScreen: 64
     hdShadowInitParams:
-      maxShadowRequests: 256
+      maxShadowRequests: 512
       directionalShadowsDepthBits: 16
-      punctualShadowFilteringQuality: 1
-      directionalShadowFilteringQuality: 1
+      punctualShadowFilteringQuality: 2
+      directionalShadowFilteringQuality: 2
       areaShadowFilteringQuality: 0
       punctualLightShadowAtlas:
-        shadowAtlasResolution: 2048
+        shadowAtlasResolution: 4096
         shadowAtlasDepthBits: 16
         useDynamicViewportRescale: 1
       areaLightShadowAtlas:
         shadowAtlasResolution: 4096
         shadowAtlasDepthBits: 16
         useDynamicViewportRescale: 1
-      cachedPunctualLightShadowAtlas: 2048
+      cachedPunctualLightShadowAtlas: 4096
       cachedAreaLightShadowAtlas: 4096
       allowDirectionalMixedCachedShadows: 0
       shadowResolutionDirectional:
@@ -345,7 +345,7 @@ MonoBehaviour:
         m_SchemaId:
           m_Id: With4Levels
       maxDirectionalShadowMapResolution: 4096
-      maxPunctualShadowMapResolution: 1024
+      maxPunctualShadowMapResolution: 2048
       maxAreaShadowMapResolution: 4096
       supportScreenSpaceShadows: 0
       supportContactShadows: 1
@@ -370,6 +370,7 @@ MonoBehaviour:
       advancedUpscalersByPriority: 00
       advancedUpscalerNames:
       - DLSS
+      - FSR2
       DLSSPerfQualitySetting: 1
       DLSSInjectionPoint: 0
       TAAUInjectionPoint: 0
@@ -394,7 +395,7 @@ MonoBehaviour:
       dynResType: 1
       upsampleFilter: 4
       forceResolution: 0
-      forcedPercentage: 35
+      forcedPercentage: 100
       lowResTransparencyMinimumThreshold: 0
       rayTracingHalfResThreshold: 50
       lowResSSGIMinimumThreshold: 0
