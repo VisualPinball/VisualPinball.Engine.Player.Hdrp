@@ -312,7 +312,7 @@ MonoBehaviour:
       maxCubeReflectionOnScreen: 64
       maxPlanarReflectionOnScreen: 4
       maxDecalsOnScreen: 512
-      maxLightsPerClusterCell: 16
+      maxLightsPerClusterCell: 24
       maxLocalVolumetricFogSize: 32
       maxLocalVolumetricFogOnScreen: 64
     hdShadowInitParams:
