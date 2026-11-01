@@ -13,6 +13,7 @@
     "com.unity.ugui": "2.5.0",
     "com.unity.visualscripting": "1.9.11",
     "io.sentry.unity": "https://github.com/getsentry/unity.git#4.10.3",
+    "org.visualpinball.engine.kiki": "file:../../VisualPinball.Engine.Kiki",
     "org.visualpinball.engine.player": "file:../../VisualPinball.Engine.Player",
     "org.visualpinball.engine.missionpinball": "file:../../VisualPinball.Engine.Mpf",
     "org.visualpinball.unity.webshow": "file:../../VisualPinball.Unity.WebShow",
