@@ -1330,16 +1330,19 @@ MonoBehaviour:
   borderWidth: 10
   borderRadius: 10
   backglassHeightFraction: 0.42
+  portraitBackglassHeightFraction: 0.2
+  portraitInactiveHeightFraction: 0.45
   scrollLerpSpeed: 10
   lightUpSpeed: 6
   blendDelay: 0.3
   halftoneShader: {fileID: 4800000, guid: 205469e3bb1e5324aa96005b6fd086bb, type: 3}
-  bgDotSize: 10
+  bgDotSize: 24
   bgZoom: 10
   bgAngle: 45
   bgEdgeAA: 1
-  bgPaperColor: {r: 0.18039216, g: 0.18039216, b: 0.18039216, a: 1}
-  bgInkColor: {r: 0.05882353, g: 0.05882353, b: 0.05882353, a: 1}
+  bgPaperColor: {r: 0.133, g: 0.078, b: 0.059, a: 1}
+  bgInkColor: {r: 0.2, g: 0.133, b: 0.102, a: 1}
+  bgInvert: 1
   cardPaperColor: {r: 0.93, g: 0.9, b: 0.83, a: 1}
   accentColor: {r: 1, g: 0.4, b: 0, a: 1}
   buttonTextColor: {r: 0.98, g: 0.97, b: 0.94, a: 1}
