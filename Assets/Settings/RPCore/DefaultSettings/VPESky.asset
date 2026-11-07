@@ -42,10 +42,10 @@ MonoBehaviour:
     m_Value: 1
   upperHemisphereLuxValue:
     m_OverrideState: 1
-    m_Value: 0.5660442
+    m_Value: 0.45995075
   upperHemisphereLuxColor:
     m_OverrideState: 1
-    m_Value: {x: 0.5, y: 0.11978977, z: 0}
+    m_Value: {x: 0.10392595, y: 0.3720567, z: 0.5}
   desiredLuxValue:
     m_OverrideState: 1
     m_Value: 668.68
@@ -58,9 +58,22 @@ MonoBehaviour:
   includeSunInBaking:
     m_OverrideState: 0
     m_Value: 0
+  m_SkyVersion: 1
+  enableDistortion:
+    m_OverrideState: 0
+    m_Value: 0
+  procedural:
+    m_OverrideState: 0
+    m_Value: 1
+  scrollDirection:
+    m_OverrideState: 0
+    m_Value: 0
+  m_ObsoleteScrollSpeed:
+    m_OverrideState: 0
+    m_Value: 2
   hdriSky:
     m_OverrideState: 1
-    m_Value: {fileID: 8900000, guid: e5c280bb0a2614148b99b04026bd01aa, type: 3}
+    m_Value: {fileID: 8900000, guid: 61fea46bc8cb5e246a077a81d0343b4d, type: 3}
   distortionMode:
     m_OverrideState: 0
     m_Value: 0
@@ -129,19 +142,6 @@ MonoBehaviour:
   rectLightShadow:
     m_OverrideState: 0
     m_Value: 0
-  m_SkyVersion: 1
-  enableDistortion:
-    m_OverrideState: 0
-    m_Value: 0
-  procedural:
-    m_OverrideState: 0
-    m_Value: 1
-  scrollDirection:
-    m_OverrideState: 0
-    m_Value: 0
-  m_ObsoleteScrollSpeed:
-    m_OverrideState: 0
-    m_Value: 2
 --- !u!114 &6223759137281384640
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -155,6 +155,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   active: 1
+  m_Version: 1
   skyType:
     m_OverrideState: 1
     m_Value: 1
@@ -185,4 +186,3 @@ MonoBehaviour:
   fogType:
     m_OverrideState: 1
     m_Value: 0
-  m_Version: 1
