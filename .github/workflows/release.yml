@@ -1,0 +1,67 @@
+# Builds the VPE Player (HDRP) for Windows and Linux and uploads it to a draft release of
+# VisualPinball.Engine.Player. The Player's release workflow starts it: it pins the sources,
+# drafts the release and passes both here. The build itself is the Player's reusable build.yml,
+# so its jobs, and the Library caches, belong to this repository.
+#
+# Started by hand without a tag, it only builds (with the refs of the Player's sources.json).
+#
+# Secrets: VPE_CHECKOUT_TOKEN, VPE_RELEASE_TOKEN, UNITY_USERNAME, UNITY_PASSWORD, VPE_SENTRY_DSN,
+# optionally SENTRY_AUTH_TOKEN. Variables: KEEP_CACHE_WARM, SENTRY_ORG, SENTRY_PROJECT. See
+# build.yml in the Player repository.
+
+name: Release
+# the Player's notes.yml finds the run of a release by this name
+run-name: Release ${{ inputs.tag || 'build' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft release of the Player repository to upload to; empty only builds
+        required: false
+      version:
+        description: Version (x.y.z), defaults to the project's version
+        required: false
+      production:
+        description: "'true' for a release (Sentry's production environment, symbols kept)"
+        required: false
+        default: 'false'
+      sources:
+        description: Pinned sources.json (set by the Player's release workflow); empty builds the refs of the Player's sources.json
+        required: false
+      player-ref:
+        description: Commit or branch of the Player repository to build with
+        required: false
+        default: master
+      platform:
+        description: Which platform to build for
+        type: choice
+        options: [ both, windows, linux ]
+        default: both
+      flavor:
+        description: Normal player, profile build, or both
+        type: choice
+        options: [ both, release, profile ]
+        default: both
+  # GitHub drops caches that weren't used for 7 days, and a cold build takes hours
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+  # deleting the outdated Library caches
+  actions: write
+
+jobs:
+  build:
+    uses: VisualPinball/VisualPinball.Engine.Player/.github/workflows/build.yml@master
+    with:
+      product: hdrp
+      platform: ${{ inputs.platform || 'both' }}
+      flavor: ${{ inputs.flavor || 'both' }}
+      tag: ${{ inputs.tag }}
+      version: ${{ inputs.version }}
+      production: ${{ inputs.production || 'false' }}
+      sources: ${{ inputs.sources }}
+      player-ref: ${{ inputs.player-ref || 'master' }}
+    secrets: inherit
