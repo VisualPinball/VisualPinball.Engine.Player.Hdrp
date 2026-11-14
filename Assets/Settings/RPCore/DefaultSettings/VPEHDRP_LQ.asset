@@ -371,6 +371,7 @@ MonoBehaviour:
       advancedUpscalerNames:
       - DLSS
       - FSR2
+      - STP
       DLSSPerfQualitySetting: 0
       DLSSInjectionPoint: 0
       TAAUInjectionPoint: 0
