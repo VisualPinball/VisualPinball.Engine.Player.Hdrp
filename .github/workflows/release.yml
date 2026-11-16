@@ -1,4 +1,4 @@
-# Builds the VPE Player (HDRP) for Windows and Linux and uploads it to a draft release of
+# Builds the VPE Player (HDRP) for Windows, Linux and macOS and uploads it to a draft release of
 # VisualPinball.Engine.Player. The Player's release workflow starts it: it pins the sources,
 # drafts the release and passes both here. The build itself is the Player's reusable build.yml,
 # so its jobs, and the Library caches, belong to this repository.
@@ -36,8 +36,8 @@ on:
       platform:
         description: Which platform to build for
         type: choice
-        options: [ both, windows, linux ]
-        default: both
+        options: [ all, both, windows, linux, macos ]
+        default: all
       flavor:
         description: Normal player, profile build, or both
         type: choice
