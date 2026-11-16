@@ -40,9 +40,7 @@ The shared package also provides **VPE → Load Test → Launch** for editor tes
 
 ## Environment assets
 
-`Assets/Environment/` is ignored for new files. HDRI textures (`.hdr` and `.exr`) and their Unity metadata are excluded from this repository's history and must be supplied locally. Previously tracked environment props remain in Git.
-
-For a fresh checkout, import your chosen HDRI as a cubemap and assign it to the **HDRI Sky** override in [VPESky.asset](Assets/Settings/RPCore/DefaultSettings/VPESky.asset). The authored scene previously used `Assets/Environment/Abandoned_12k.hdr`; a newly imported texture needs to be assigned explicitly if it has a different asset GUID.
+[VPESky.asset](Assets/Settings/RPCore/DefaultSettings/VPESky.asset) uses `Blur2.hdr` from the shared player package's `Assets/Environment/` folder. To try a local HDRI, import it as a cubemap in this project's ignored `Assets/Environment/` folder and assign it to the **HDRI Sky** override.
 
 For lighting comparisons, the editor helper in [TestEnvironmentTool.cs](Assets/Editor/TestEnvironmentTool.cs) reads `env-test.json` from the project root. Run **VPE → Setup → Apply Test Environment (runtime)** with a table loaded in Play mode. Its changes apply to that session.
 

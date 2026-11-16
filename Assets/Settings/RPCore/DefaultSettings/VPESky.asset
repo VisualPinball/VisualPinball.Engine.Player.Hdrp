@@ -73,7 +73,7 @@ MonoBehaviour:
     m_Value: 2
   hdriSky:
     m_OverrideState: 1
-    m_Value: {fileID: 8900000, guid: 61fea46bc8cb5e246a077a81d0343b4d, type: 3}
+    m_Value: {fileID: 8900000, guid: 963902a600ac4efb8748807f93dc3cb0, type: 3}
   distortionMode:
     m_OverrideState: 0
     m_Value: 0
