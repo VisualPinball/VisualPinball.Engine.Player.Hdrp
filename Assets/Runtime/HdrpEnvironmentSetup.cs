@@ -15,15 +15,16 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
+using VisualPinball.Engine.Player;
 
 namespace VisualPinball.Unity
 {
 	/// <summary>
-	/// Lets you A/B test HDRIs at runtime, like the Lite player's <c>UrpEnvironmentSetup</c>: the cycle key
-	/// (default H) switches the sky to the next cubemap of the list.
+	/// Lets you A/B test HDRIs at runtime, like the Lite player's <c>UrpEnvironmentSetup</c>: the player's
+	/// Next Environment Map key (<see cref="InputBindingCatalog.CycleEnvironmentMap"/>) switches the sky to
+	/// the next cubemap of the list.
 	/// </summary>
 	///
 	/// <remarks>
@@ -44,9 +45,6 @@ namespace VisualPinball.Unity
 		[Tooltip("Active HDRI: index into the Hdris list above. Set it to the one the scene's sky starts with; the sky isn't touched until it changes.")]
 		[SerializeField] private int index;
 
-		[Tooltip("Press this key in play mode to cycle to the next HDRI.")]
-		[SerializeField] private Key cycleKey = Key.H;
-
 		private int _lastApplied;
 		private Volume _volume;
 		private VolumeProfile _profile;
@@ -54,19 +52,28 @@ namespace VisualPinball.Unity
 
 		private void Awake() => _lastApplied = index;
 
+		private void OnEnable()
+		{
+			if (hdris != null && hdris.Length > 1) {
+				EnvironmentMaps.Register(Next);
+			}
+		}
+
+		private void OnDisable() => EnvironmentMaps.Unregister(Next);
+
 		private void Update()
 		{
-			if (hdris == null || hdris.Length == 0) {
-				return;
-			}
-			var kb = Keyboard.current;
-			if (kb != null && hdris.Length > 1 && kb[cycleKey].wasPressedThisFrame) {
-				index = (index + 1) % hdris.Length;
-				Apply();
-			} else if (index != _lastApplied) {
-				// Index changed from the Inspector during play.
+			// index changed from the Inspector during play
+			if (hdris != null && hdris.Length > 0 && index != _lastApplied) {
 				Apply();
 			}
+		}
+
+		private string Next()
+		{
+			index = (index + 1) % hdris.Length;
+			Apply();
+			return hdris[index] != null ? hdris[index].name : null;
 		}
 
 		private void Apply()

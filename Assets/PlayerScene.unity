@@ -1411,7 +1411,6 @@ MonoBehaviour:
   - {fileID: 8900000, guid: d7115799792e4583843cc4b7667b17dd, type: 3}
   - {fileID: 8900000, guid: e7a3a74955604a41ad63ac350ad670d9, type: 3}
   index: 0
-  cycleKey: 22
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
