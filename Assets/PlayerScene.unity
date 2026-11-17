@@ -1358,6 +1358,60 @@ MonoBehaviour:
   separatorRoughness: 1.2
   arrowRoughness: 1.2
   tabAnimSeconds: 0.28
+--- !u!1 &1846203517
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1846203518}
+  - component: {fileID: 1846203519}
+  m_Layer: 0
+  m_Name: HDRI Cycling
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1846203518
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1846203517}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1846203519
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1846203517}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa460933a9824010b46d33e11b077635, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: VisualPinball.Engine.Player.Hdrp::VisualPinball.Unity.HdrpEnvironmentSetup
+  hdris:
+  - {fileID: 8900000, guid: 963902a600ac4efb8748807f93dc3cb0, type: 3}
+  - {fileID: 8900000, guid: 882013cc3e4f44e59052fc2f0353c77e, type: 3}
+  - {fileID: 8900000, guid: 071be6ef65b741aeb118986c19fa4bdf, type: 3}
+  - {fileID: 8900000, guid: cab9e9284b0f49318518e1f4649db9ff, type: 3}
+  - {fileID: 8900000, guid: 3cab57e44a45492590d47f2d7bcafa0d, type: 3}
+  - {fileID: 8900000, guid: d7115799792e4583843cc4b7667b17dd, type: 3}
+  - {fileID: 8900000, guid: e7a3a74955604a41ad63ac350ad670d9, type: 3}
+  index: 0
+  cycleKey: 22
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1367,3 +1421,4 @@ SceneRoots:
   - {fileID: 432432461}
   - {fileID: 2013410475}
   - {fileID: 2110992119}
+  - {fileID: 1846203518}
