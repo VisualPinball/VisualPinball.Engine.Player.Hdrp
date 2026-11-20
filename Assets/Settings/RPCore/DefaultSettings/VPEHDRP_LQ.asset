@@ -347,7 +347,7 @@ MonoBehaviour:
       maxDirectionalShadowMapResolution: 2048
       maxPunctualShadowMapResolution: 1024
       maxAreaShadowMapResolution: 1024
-      supportScreenSpaceShadows: 0
+      supportScreenSpaceShadows: 1
       supportContactShadows: 1
       maxScreenSpaceShadowSlots: 8
       screenSpaceShadowBufferFormat: 48
