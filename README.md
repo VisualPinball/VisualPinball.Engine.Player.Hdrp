@@ -22,6 +22,7 @@ Keep this project and its dependencies as siblings under one parent directory. T
 | `VisualPinball.Engine.PinMAME` | PinMAME game logic |
 | `VisualPinball.Engine.Mpf` | Mission Pinball Framework game logic |
 | `VisualPinball.Engine.DMD` | DMD integration |
+| `VisualPinball.Engine.DOF` | DirectOutput Framework (cabinet toys); clone it with `--recurse-submodules` |
 | `VisualPinball.Unity.VisualScripting` | Visual Scripting game logic |
 | `VisualPinball.Unity.WebShow` | Web display integration |
 | `VisualPinball.Unity.Assets` | Shared assets referenced by this project |
