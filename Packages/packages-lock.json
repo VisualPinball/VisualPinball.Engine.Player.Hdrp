@@ -416,6 +416,14 @@
         "org.visualpinball.engine.unity": "0.0.1-preview.212"
       }
     },
+    "org.visualpinball.engine.dof": {
+      "version": "file:../../VisualPinball.Engine.DOF/VisualPinball.Engine.DOF.Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "org.visualpinball.engine.unity": "0.0.1-preview.212"
+      }
+    },
     "org.visualpinball.engine.missionpinball": {
       "version": "file:../../VisualPinball.Engine.Mpf",
       "depth": 0,
