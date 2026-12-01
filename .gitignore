@@ -117,3 +117,6 @@ _plans/**
 
 # The Sentry DSN for local builds (or set VPE_SENTRY_DSN)
 /sentry-dsn.txt
+
+# The patched copy of HDRP a player build works with (Installer~/tools/patch-hdrp.ps1 of the player package)
+/Packages/com.unity.render-pipelines.high-definition/

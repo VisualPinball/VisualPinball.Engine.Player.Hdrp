@@ -18,6 +18,7 @@
     "org.visualpinball.unity.webshow": "file:../../VisualPinball.Unity.WebShow",
     "org.visualpinball.engine.b2sbackglass": "file:../../VisualPinball.Engine.B2sBackglass/VisualPinball.Engine.B2sBackglass.Unity",
     "org.visualpinball.engine.dmd": "file:../../VisualPinball.Engine.DMD/VisualPinball.Engine.DMD.Unity",
+    "org.visualpinball.engine.dof": "file:../../VisualPinball.Engine.DOF/VisualPinball.Engine.DOF.Unity",
     "org.visualpinball.engine.pinup": "file:../../VisualPinball.Engine.PinUp/VisualPinball.Engine.PinUp.Unity",
     "org.visualpinball.engine.pinmame": "file:../../VisualPinball.Engine.PinMAME/VisualPinball.Engine.PinMAME.Unity",
     "org.visualpinball.engine.unity": "file:../../VisualPinball.Engine",
