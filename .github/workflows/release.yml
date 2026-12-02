@@ -1,13 +1,13 @@
 # Builds the VPE Player (HDRP) for Windows, Linux and macOS and uploads it to a draft release of
 # VisualPinball.Engine.Player. The Player's release workflow starts it: it pins the sources,
-# drafts the release and passes both here. The build itself is the Player's reusable build.yml,
-# so its jobs, and the Library caches, belong to this repository.
+# drafts the release and passes both here. The build calls this repository's build.yml,
+# so its runners and Library caches belong to this repository.
 #
 # Started by hand without a tag, it only builds (with the refs of the Player's sources.json).
 #
 # Secrets: VPE_CHECKOUT_TOKEN, VPE_RELEASE_TOKEN, UNITY_USERNAME, UNITY_PASSWORD, VPE_SENTRY_DSN,
 # optionally SENTRY_AUTH_TOKEN. Variables: KEEP_CACHE_WARM, SENTRY_ORG, SENTRY_PROJECT. See
-# build.yml in the Player repository.
+# build.yml in this repository.
 
 name: Release
 # the Player's notes.yml finds the run of a release by this name
@@ -54,7 +54,7 @@ permissions:
 
 jobs:
   build:
-    uses: VisualPinball/VisualPinball.Engine.Player/.github/workflows/build.yml@master
+    uses: ./.github/workflows/build.yml
     with:
       product: hdrp
       platform: ${{ inputs.platform || 'both' }}

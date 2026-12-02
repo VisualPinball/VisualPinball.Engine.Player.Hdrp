@@ -1,0 +1,509 @@
+# Builds one player (HDRP: VPE Player, URP: VPE Player Lite) for Windows, Linux and macOS,
+# packages it (Windows: installer and portable zip, Linux: tarball, macOS: app bundle zip), and uploads the files to a draft release
+# of the Player repository, replacing files of the same name. Then it starts the Player's
+# notes.yml, which lists the files in the release notes.
+#
+# Both shell repositories keep the same build.yml. Each calls its own copy, with its own
+# runners, caches and secrets. The private Player repository pins the sources and starts the builds.
+#
+# One job builds one platform. There is one flavor, the normal player: it has the benchmark
+# and the performance instrumentation built in, so there's no separate profile build anymore.
+#
+# Caches (10 GB per repository, entries unused for 7 days are dropped):
+#   library-<product>-<platform>-*   the imported Library, by far the biggest win. Every run that
+#                                    started Unity saves a new entry and deletes the older ones,
+#                                    except the newest of the default branch.
+#   nuget-*                          the NuGet packages of the plugin builds
+# GitHub scopes caches by ref, and the shells' runs all run on their default branch, so every
+# run starts from the Library the previous one left.
+#
+# The Linux players need glibc 2.39 (Ubuntu 24.04 or newer): that's what the prebuilt native
+# libraries they ship require (PinMAME, Sentry, MPF's Python, PinUp's libVLC), so building on
+# an older Ubuntu wouldn't lower it. They're built on Ubuntu 24.04 and not on ubuntu-latest,
+# because the native window plugin is compiled there and would need the newer glibc otherwise.
+#
+# Secrets of the calling repository (passed with "secrets: inherit"):
+#   VPE_CHECKOUT_TOKEN   token that can read the private repositories in Installer~/ci/sources.json
+#   VPE_RELEASE_TOKEN    token that can write to the private Player repository's releases and start its
+#                        notes workflow
+#   UNITY_USERNAME       Unity ID (a dedicated account without 2FA) with a Personal licence
+#   UNITY_PASSWORD
+#   VPE_SENTRY_DSN       required, the Sentry DSN the players report errors to (build.ps1 fails without it)
+#   SENTRY_AUTH_TOKEN    optional, uploads debug symbols of releases to Sentry (with SENTRY_ORG and SENTRY_PROJECT);
+#                        when it's set and the upload fails, the release build fails: it needs an organization
+#                        token, or a user token with the project:write scope
+#   SENTRY_ORG           Sentry's organization and project slugs, as secrets or as variables
+#   SENTRY_PROJECT
+#   VPE_BENCHMARK_KEY    optional, the benchmark database's ingest key: with it the players upload the
+#                        results of their benchmark runs
+#
+# Variables of the calling repository:
+#   KEEP_CACHE_WARM      'true' runs the weekly build that keeps the Library caches from expiring
+
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      product:
+        description: hdrp or urp
+        type: string
+        required: true
+      platform:
+        description: all, both (Windows and Linux), windows, linux or macos
+        type: string
+        default: all
+      flavor:
+        description: Not used anymore, only the normal player is built; kept for the callers that still pass it
+        type: string
+        default: release
+      tag:
+        description: Draft release of the Player repository to upload to; empty only builds
+        type: string
+        default: ''
+      version:
+        description: Version (x.y.z) of the players, defaults to the project's version
+        type: string
+        default: ''
+      production:
+        description: "'true' for a release: reports to Sentry's production environment, keeps the symbols"
+        type: string
+        default: 'false'
+      sources:
+        description: sources.json with every repository pinned to a commit; empty builds the refs of the Player's sources.json
+        type: string
+        default: ''
+      player-ref:
+        description: Commit (or branch) of the Player repository to build with
+        type: string
+        default: master
+      release-repo:
+        description: Repository of the release
+        type: string
+        default: VisualPinball/VisualPinball.Engine.Player
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      release-id: ${{ steps.release.outputs.release-id }}
+      player-commit: ${{ steps.release.outputs.player-commit }}
+      sources: ${{ steps.release.outputs.sources }}
+    steps:
+      # one job per platform
+      - id: matrix
+        env:
+          EVENT: ${{ github.event_name }}
+          PLATFORM: ${{ inputs.platform }}
+          KEEP_WARM: ${{ vars.KEEP_CACHE_WARM }}
+        run: |
+          case "$PLATFORM" in
+            windows|linux|macos) platforms="[\"$PLATFORM\"]" ;;
+            both) platforms='["windows","linux"]' ;;
+            all) platforms='["windows","linux","macos"]' ;;
+            *) echo "::error::Unknown platform '$PLATFORM'."; exit 1 ;;
+          esac
+          flavors='release'
+          if [ "$EVENT" = "schedule" ] && [ "$KEEP_WARM" != "true" ]; then
+            matrix='[]'
+          else
+            matrix=$(jq -cn --argjson platforms "$platforms" --arg flavors "$flavors" \
+              '[$platforms[] | { platform: ., flavors: $flavors,
+                  os: ({ linux: "ubuntu-24.04", windows: "windows-latest", macos: "macos-15" }[.]) }]')
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Matrix: $matrix"
+
+      # fails before hours of building if the files would have nowhere to go
+      - name: Check the release
+        id: release
+        if: inputs.tag != '' && steps.matrix.outputs.matrix != '[]'
+        env:
+          GH_TOKEN: ${{ secrets.VPE_RELEASE_TOKEN }}
+          GH_REPO: ${{ inputs.release-repo }}
+          TAG: ${{ inputs.tag }}
+          PLAYER_REF: ${{ inputs.player-ref }}
+          SOURCES: ${{ inputs.sources }}
+        run: |
+          set -euo pipefail
+          draft=$(gh release view "$TAG" --json isDraft,targetCommitish,uploadUrl,body)
+          if [ "$(jq -r .isDraft <<< "$draft")" != "true" ]; then
+            echo "::error::Release $TAG is already published."
+            exit 1
+          fi
+          player=$(gh api "repos/$GH_REPO/commits/$PLAYER_REF" --jq .sha)
+          if [ "$(jq -r .targetCommitish <<< "$draft")" != "$player" ]; then
+            echo "::error::Release $TAG was drafted for a different Player commit."
+            exit 1
+          fi
+          marker=$(jq -r .body <<< "$draft" | grep -o '<!-- vpe-release .* -->' | head -1 || true)
+          state=$(sed -E 's/^<!-- vpe-release (.*) -->$/\1/' <<< "$marker")
+          if ! pinned=$(jq -ec '.sources | objects' <<< "$state"); then
+            echo "::error::Release $TAG has no pinned dependency commits."
+            exit 1
+          fi
+          id=$(jq -er '.uploadUrl | capture("/releases/(?<id>[0-9]+)/assets").id' <<< "$draft")
+          if [ -n "$SOURCES" ]; then
+            expected_id=$(jq -r '.releaseId // ""' <<< "$SOURCES")
+            # Older shell runs sent only the source pins. Accept those for drafts predating release IDs.
+            if [ -n "$expected_id" ] || jq -e 'has("pushRunNumber")' <<< "$state" > /dev/null; then
+              if [ "$expected_id" != "$id" ]; then
+                echo "::error::This build was dispatched for a different draft of $TAG."
+                exit 1
+              fi
+            fi
+            if ! jq -e --argjson sources "$SOURCES" '. == ($sources | del(.releaseId))' <<< "$pinned" > /dev/null; then
+              echo "::error::Release $TAG was drafted for different dependency commits."
+              exit 1
+            fi
+          fi
+          echo "release-id=$id" >> "$GITHUB_OUTPUT"
+          echo "player-commit=$player" >> "$GITHUB_OUTPUT"
+          echo "sources=$pinned" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: setup
+    if: needs.setup.outputs.matrix != '[]'
+    name: build (${{ inputs.product }}, ${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 355
+    permissions:
+      contents: read
+      # deleting the outdated Library caches
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    defaults:
+      run:
+        shell: pwsh
+    # prefixed, because MSBuild reads environment variables as properties: PLATFORM would move
+    # the plugins' build output to bin/<platform>, VERSION would stamp the plugin assemblies
+    env:
+      VPE_PRODUCT: ${{ inputs.product }}
+      VPE_PLATFORM: ${{ matrix.platform }}
+      VPE_FLAVORS: ${{ matrix.flavors }}
+      SHELL_PROJECT: VisualPinball.Engine.Player.${{ inputs.product == 'hdrp' && 'Hdrp' || 'Urp' }}
+      INSTALLER: ${{ github.workspace }}/VisualPinball.Engine.Player/Installer~
+      VPE_VERSION: ${{ inputs.version }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      LIBRARY_KEY: library-${{ inputs.product }}-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      # build.ps1 stops Unity at this point, which leaves time to save the Library before the
+      # job's timeout, so a cold build that doesn't finish still gets further next time
+      - name: Set the build deadline and release name
+        shell: bash
+        run: |
+          echo "VPE_BUILD_DEADLINE=$(( $(date +%s) + 300 * 60 ))" >> "$GITHUB_ENV"
+          echo "VPE_RELEASE_NAME=${RELEASE_TAG#macos-test-}" >> "$GITHUB_ENV"
+
+      # the Ubuntu image comes with SDKs we don't need; the editor and the Library need the space
+      - name: Free disk space
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force > /dev/null || true
+
+      - name: Disk space
+        shell: bash
+        run: df -h
+
+      - name: Install the native build tools
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          # libudev-dev and pkg-config for DOF's native library
+          sudo apt-get install -y cmake g++ pkg-config libvulkan-dev libx11-dev libxrender-dev libudev-dev
+
+      # with the release token, which has access to the Player repository anyway (the checkout
+      # token only needs the repositories of sources.json)
+      - name: Check out the player package
+        uses: actions/checkout@v4
+        with:
+          repository: VisualPinball/VisualPinball.Engine.Player
+          ref: ${{ needs.setup.outputs.player-commit || inputs.player-ref }}
+          token: ${{ secrets.VPE_RELEASE_TOKEN }}
+          persist-credentials: false
+          path: VisualPinball.Engine.Player
+
+      # the commits the release workflow resolved, the same for every product and platform
+      - name: Pin the sources
+        if: needs.setup.outputs.sources != '' || inputs.sources != ''
+        env:
+          SOURCES: ${{ needs.setup.outputs.sources || inputs.sources }}
+        run: |
+          $sources = $env:SOURCES | ConvertFrom-Json
+          if (-not $sources.repositories) { throw 'The pinned sources have no repositories.' }
+          [System.IO.File]::WriteAllText("$env:INSTALLER/ci/sources.json", $env:SOURCES)
+          $sources.repositories | ForEach-Object { Write-Host "$($_.path) $($_.ref)" }
+
+      # MPF's build clones a repository whose paths exceed MAX_PATH below the shells' Windows workspace.
+      - name: Enable long paths in Git
+        shell: bash
+        run: git config --global core.longpaths true
+
+      - name: Check out the dependencies
+        env:
+          CHECKOUT_TOKEN: ${{ secrets.VPE_CHECKOUT_TOKEN }}
+        run: ./VisualPinball.Engine.Player/Installer~/ci/prepare.ps1 checkout -Product $env:VPE_PRODUCT -Root $env:GITHUB_WORKSPACE
+
+      # also the asset library, which only the editor tools use
+      - name: Remove development packages
+        run: ./VisualPinball.Engine.Player/Installer~/ci/prepare.ps1 manifest -Product $env:VPE_PRODUCT -Root $env:GITHUB_WORKSPACE
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore the NuGet cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('VisualPinball.Engine/**/*.csproj', 'VisualPinball.Engine.Mpf/**/*.csproj', 'VisualPinball.Engine.DMD/**/*.csproj', 'VisualPinball.Engine.DMD/Directory.Build.props', 'VisualPinball.Engine.PinMAME/**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Install Unity
+        id: unity
+        uses: buildalon/unity-setup@v3.0.1
+        with:
+          version-file: ${{ env.SHELL_PROJECT }}/ProjectSettings/ProjectVersion.txt
+          # each editor builds Mono players for its own platform without a module; the default
+          # would be IL2CPP
+          modules: None
+
+      - name: Locate Unity
+        env:
+          EDITOR_PATH: ${{ steps.unity.outputs.unity-editor-path }}
+        run: |
+          $exe = $env:EDITOR_PATH
+          if (Test-Path $exe -PathType Container) {
+            $exe = Join-Path $exe ($IsMacOS ? 'Contents/MacOS/Unity' : ($IsWindows ? 'Unity.exe' : 'Unity'))
+          }
+          if (-not (Test-Path $exe)) { throw "The Unity editor wasn't found at $exe" }
+          "UNITY_EXE=$exe" >> $env:GITHUB_ENV
+          Write-Host "Unity: $exe"
+
+      - name: Build the dependencies
+        run: ./VisualPinball.Engine.Player/Installer~/ci/prepare.ps1 dependencies -Product $env:VPE_PRODUCT -Platform $env:VPE_PLATFORM -Root $env:GITHUB_WORKSPACE
+
+      - name: Activate the Unity licence
+        uses: buildalon/activate-unity-license@v3.0.1
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
+      # The imported Library makes the difference between minutes and hours. PackageCache is
+      # downloaded again quickly, so it isn't worth the cache space.
+      - name: Restore the Library cache
+        id: library
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.SHELL_PROJECT }}/Library
+            !${{ env.SHELL_PROJECT }}/Library/PackageCache
+          key: ${{ env.LIBRARY_KEY }}
+          restore-keys: library-${{ inputs.product }}-${{ matrix.platform }}-
+
+      - name: Build the player
+        id: build
+        timeout-minutes: 310
+        env:
+          VPE_SENTRY_DSN: ${{ secrets.VPE_SENTRY_DSN }}
+          VPE_SENTRY_ENVIRONMENT: ${{ inputs.production == 'true' && 'production' || 'snapshot' }}
+          SENTRY_AUTH_TOKEN: ${{ inputs.production == 'true' && secrets.SENTRY_AUTH_TOKEN || '' }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT || secrets.SENTRY_PROJECT }}
+          VPE_BENCHMARK_KEY: ${{ secrets.VPE_BENCHMARK_KEY }}
+        # On Windows and Linux, Unity builds from V:\ or /vpe instead of the workspace, whose path has
+        # the shell's name in it: the source paths in the symbols are then the same for both
+        # players, and Sentry needs one code mapping per repository and platform
+        run: |
+          $root = $env:GITHUB_WORKSPACE
+          if ($IsLinux) {
+            $root = '/vpe'
+            sudo mkdir -p $root
+            sudo mount --bind $env:GITHUB_WORKSPACE $root
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't mount $env:GITHUB_WORKSPACE at $root." }
+          } elseif ($IsWindows) {
+            $root = 'V:\'
+            subst.exe V: $env:GITHUB_WORKSPACE
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't map $env:GITHUB_WORKSPACE to V:." }
+          }
+          try {
+            foreach ($flavor in ($env:VPE_FLAVORS -split ' ')) {
+              $options = @{ Product = $env:VPE_PRODUCT; Platform = $env:VPE_PLATFORM; Flavor = $flavor; ProjectsRoot = $root }
+              if ($env:VPE_VERSION) { $options.Version = $env:VPE_VERSION }
+              if ($IsLinux -or $IsMacOS) { $options.NoGraphics = $true }
+              # Unity Package Manager gives up on the first package download that fails, and the big
+              # CEF packages of upr.voltstro.dev get cut off on the runners now and then
+              for ($attempt = 1; ; $attempt++) {
+                try {
+                  & "$env:INSTALLER/build.ps1" player @options
+                  break
+                } catch {
+                  $log = Get-ChildItem "$env:INSTALLER/logs/*-player.log" -ErrorAction SilentlyContinue |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+                  $transient = $log -and (Select-String -LiteralPath $log.FullName -Quiet -Pattern @(
+                    'Cannot connect.*\(error code: ECONNRESET\)',
+                    'One or more packages could not be added to the local file system'))
+                  if ($attempt -ge 3 -or -not $transient) { throw }
+                  Write-Warning "Unity Package Manager couldn't download a package. Retrying the build (attempt $($attempt + 1) of 3)."
+                }
+              }
+            }
+          } finally {
+            # lazily, a process Unity left behind may still have a file open below it
+            if ($IsLinux) { sudo umount -l $root }
+            if ($IsWindows) { subst.exe V: /d }
+            $global:LASTEXITCODE = 0
+          }
+
+      # only the Windows player has an installer
+      - name: Install Inno Setup
+        if: env.RELEASE_TAG != '' && matrix.platform == 'windows' && contains(matrix.flavors, 'release')
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'Inno Setup could not be installed.' }
+          "ISCC=$iscc" >> $env:GITHUB_ENV
+
+      - name: Package
+        if: env.RELEASE_TAG != ''
+        run: |
+          foreach ($flavor in ($env:VPE_FLAVORS -split ' ')) {
+            $options = @{ Product = $env:VPE_PRODUCT; Platform = $env:VPE_PLATFORM; Flavor = $flavor }
+            if ($env:VPE_VERSION) { $options.Version = $env:VPE_VERSION }
+            & "$env:INSTALLER/build.ps1" package @options
+          }
+
+      - name: Upload to the release
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ secrets.VPE_RELEASE_TOKEN }}
+          RELEASE_REPO: ${{ inputs.release-repo }}
+          RELEASE_ID: ${{ needs.setup.outputs.release-id }}
+        run: |
+          # Upload to the draft captured at setup. A new draft under the same tag has a different ID.
+          $release = gh api "repos/$env:RELEASE_REPO/releases/$env:RELEASE_ID"
+          if ($LASTEXITCODE -ne 0) { throw "Draft $env:RELEASE_ID for $env:RELEASE_TAG no longer exists." }
+          $release = $release | ConvertFrom-Json
+          if (-not $release.draft) { throw "Release $env:RELEASE_TAG is already published." }
+          $files = @(Get-ChildItem "$env:INSTALLER/dist" -File)
+          if (-not $files) { throw 'Nothing to upload, dist is empty.' }
+          $existing = gh api "repos/$env:RELEASE_REPO/releases/$env:RELEASE_ID/assets?per_page=100" --paginate --jq '.[] | [.name, .id] | @tsv'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list draft assets.' }
+          $assetIds = @{}
+          foreach ($asset in $existing) {
+            $name, $id = $asset -split "`t", 2
+            $assetIds[$name] = $id
+          }
+          $uploadUrl = $release.upload_url -replace '\{.*\}$', ''
+          foreach ($file in $files) {
+            if ($assetIds.ContainsKey($file.Name)) {
+              gh api --method DELETE "repos/$env:RELEASE_REPO/releases/assets/$($assetIds[$file.Name])"
+              if ($LASTEXITCODE -ne 0) { throw "Could not replace $($file.Name)." }
+            }
+            gh api --method POST "$($uploadUrl)?name=$([uri]::EscapeDataString($file.Name))" --input $file.FullName -H 'Content-Type: application/octet-stream' --silent
+            if ($LASTEXITCODE -ne 0) { throw "Could not upload $($file.Name). Rerun the build to restore this asset." }
+          }
+
+      # also after a failed or stopped build, as long as Unity ran: the import it did is kept
+      - name: Save the Library cache
+        id: library-save
+        if: >-
+          always() && steps.library.outcome == 'success'
+          && hashFiles('VisualPinball.Engine.Player/Installer~/logs/*-player.log') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.SHELL_PROJECT }}/Library
+            !${{ env.SHELL_PROJECT }}/Library/PackageCache
+          key: ${{ env.LIBRARY_KEY }}
+
+      # deletes the entries older than the one just saved, except the default branch's newest,
+      # so the old ones don't push other caches out (and a concurrent run's newer one stays)
+      - name: Delete the outdated Library caches
+        if: always() && steps.library-save.outcome == 'success'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PREFIX: library-${{ inputs.product }}-${{ matrix.platform }}-
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          gh cache list --key "$PREFIX" --limit 100 --json id,key,ref,createdAt,sizeInBytes > caches.json
+          jq -r '.[] | "\(.key) \(.ref) \(.createdAt) \(.sizeInBytes / 1048576 | floor) MB"' caches.json
+          if [ "$(jq --arg key "$LIBRARY_KEY" '[.[] | select(.key == $key)] | length' caches.json)" = "0" ]; then
+            echo "::warning::$LIBRARY_KEY wasn't saved, keeping the older caches."
+            exit 0
+          fi
+          saved=$(jq -r --arg key "$LIBRARY_KEY" '.[] | select(.key == $key) | .createdAt' caches.json)
+          keep=$(jq -r --arg ref "$DEFAULT_REF" '[.[] | select(.ref == $ref)] | sort_by(.createdAt) | last | .id // empty' caches.json)
+          for id in $(jq -r --arg saved "$saved" --arg keep "$keep" '.[] | select(.createdAt < $saved and (.id | tostring) != $keep) | .id' caches.json); do
+            echo "Deleting cache $id"
+            gh cache delete "$id" || echo "::warning::Couldn't delete cache $id."
+          done
+
+      # Keep the full logs and Windows release symbols in the private Player repository.
+      - name: Archive diagnostics in Player
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.VPE_RELEASE_TOKEN }}
+          GH_REPO: ${{ inputs.release-repo }}
+          ARCHIVE_SYMBOLS: ${{ inputs.production == 'true' && matrix.platform == 'windows' }}
+        run: |
+          $paths = @(Join-Path $env:INSTALLER 'logs')
+          if ($env:ARCHIVE_SYMBOLS -eq 'true') {
+            $paths += Join-Path $env:INSTALLER 'symbols'
+          }
+          $paths = @($paths | Where-Object {
+            (Test-Path -LiteralPath $_ -PathType Container) -and
+              (Get-ChildItem -LiteralPath $_ -Recurse -File | Select-Object -First 1)
+          })
+          if (-not $paths) { return }
+
+          $isPrivate = gh repo view $env:GH_REPO --json isPrivate --jq .isPrivate
+          if ($LASTEXITCODE -ne 0 -or $isPrivate -ne 'true') {
+            throw 'Diagnostics require a private Player repository.'
+          }
+          $isDraft = gh release view ci-diagnostics --json isDraft --jq .isDraft
+          if ($LASTEXITCODE -ne 0 -or $isDraft -ne 'true') {
+            throw 'The private ci-diagnostics draft is missing or published.'
+          }
+
+          $name = "ci-$env:VPE_PRODUCT-$env:VPE_PLATFORM-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.zip"
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          Compress-Archive -LiteralPath $paths -DestinationPath $archive
+          gh release upload ci-diagnostics $archive
+          if ($LASTEXITCODE -ne 0) { throw "Could not archive $name in Player." }
+
+  # notes.yml writes the notes from the files the release has and the state of every player's
+  # build, one run at a time, so the last one lists everything
+  notes:
+    needs: [ setup, build ]
+    if: always() && inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Start the release notes
+        env:
+          GH_TOKEN: ${{ secrets.VPE_RELEASE_TOKEN }}
+          GH_REPO: ${{ inputs.release-repo }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          branch=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          gh workflow run notes.yml --ref "$branch" -f tag="$TAG"
