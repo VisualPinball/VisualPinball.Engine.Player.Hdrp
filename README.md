@@ -69,4 +69,4 @@ The other player projects are `VisualPinball.Engine.Player.Urp` for URP renderin
 
 ## License
 
-TBD.
+This project is licensed under the [GNU General Public License, version 3 or any later version](LICENSE) (`GPL-3.0-or-later`).
