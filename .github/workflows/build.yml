@@ -10,7 +10,7 @@
 # and the performance instrumentation built in, so there's no separate profile build anymore.
 #
 # Caches (10 GB per repository, entries unused for 7 days are dropped):
-#   library-<product>-<platform>-*   the imported Library, by far the biggest win. Every run that
+#   library-6000.7-<product>-<platform>-*   the imported Library, by far the biggest win. Every run that
 #                                    started Unity saves a new entry and deletes the older ones,
 #                                    except the newest of the default branch.
 #   nuget-*                          the NuGet packages of the plugin builds
@@ -191,7 +191,7 @@ jobs:
       INSTALLER: ${{ github.workspace }}/VisualPinball.Engine.Player/Installer~
       VPE_VERSION: ${{ inputs.version }}
       RELEASE_TAG: ${{ inputs.tag }}
-      LIBRARY_KEY: library-${{ inputs.product }}-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+      LIBRARY_KEY: library-6000.7-${{ inputs.product }}-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       # build.ps1 stops Unity at this point, which leaves time to save the Library before the
@@ -311,7 +311,7 @@ jobs:
             ${{ env.SHELL_PROJECT }}/Library
             !${{ env.SHELL_PROJECT }}/Library/PackageCache
           key: ${{ env.LIBRARY_KEY }}
-          restore-keys: library-${{ inputs.product }}-${{ matrix.platform }}-
+          restore-keys: library-6000.7-${{ inputs.product }}-${{ matrix.platform }}-
 
       - name: Build the player
         id: build
@@ -440,7 +440,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PREFIX: library-${{ inputs.product }}-${{ matrix.platform }}-
+          PREFIX: library-6000.7-${{ inputs.product }}-${{ matrix.platform }}-
           DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail

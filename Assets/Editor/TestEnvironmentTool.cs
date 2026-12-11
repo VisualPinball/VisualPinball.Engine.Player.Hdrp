@@ -78,7 +78,7 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 
 			var skyApplied = false;
 			var exposureApplied = false;
-			foreach (var volume in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None)) {
+			foreach (var volume in Object.FindObjectsByType<Volume>()) {
 				if (!volume.isGlobal || !volume.profile) {
 					continue;
 				}
@@ -112,7 +112,7 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 			var soloed = 0;
 			var tableDisabled = 0;
 			if (config.disableTableLights) {
-				foreach (var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) {
+				foreach (var light in Object.FindObjectsByType<Light>()) {
 					if (light.enabled && light.GetComponentInParent<TableComponent>()) {
 						light.enabled = false;
 						tableDisabled++;
@@ -120,14 +120,14 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 				}
 			}
 			if (config.disableNonTableLights) {
-				foreach (var light in Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) {
+				foreach (var light in Object.FindObjectsByType<Light>()) {
 					if (light.enabled && !light.GetComponentInParent<TableComponent>()) {
 						light.enabled = false;
 						disabled++;
 					}
 				}
 				if (!string.IsNullOrEmpty(config.soloEnvLight)) {
-					foreach (var light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None)) {
+					foreach (var light in Object.FindObjectsByType<Light>(FindObjectsInactive.Include)) {
 						// Match by GameObject name, or by ancestor name for prefab lights whose
 						// Light sits on a child (e.g. Tripod_Work_Light_ON).
 						var t = light.transform;

@@ -6,8 +6,8 @@ The table browser, UI Toolkit screens, settings, input bindings, and table lifec
 
 ## Requirements
 
-- Unity **6000.5.0f1**, as recorded in [ProjectVersion.txt](ProjectSettings/ProjectVersion.txt).
-- HDRP **17.5.0**, resolved through [Packages/manifest.json](Packages/manifest.json).
+- Unity **6000.7.0f1**, as recorded in [ProjectVersion.txt](ProjectSettings/ProjectVersion.txt).
+- HDRP **17.7.0**, resolved through [Packages/manifest.json](Packages/manifest.json).
 - Git on `PATH` for Unity's Git package dependencies.
 
 ## Local dependencies
