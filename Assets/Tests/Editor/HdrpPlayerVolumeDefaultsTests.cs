@@ -39,6 +39,8 @@ namespace VisualPinball.Engine.Player.Hdrp.Tests
 
 			Assert.That(profile.TryGet<ScreenSpaceReflection>(out var ssr), Is.True);
 			Assert.That(ssr.active, Is.True);
+			Assert.That(ssr.quality.value, Is.EqualTo((int)ScalableSettingLevelParameter.Level.High));
+			Assert.That(ssr.quality.levelAndOverride.useOverride, Is.False);
 			Assert.That(ssr.minSmoothness, Is.EqualTo(0.35f).Within(0.001f));
 			Assert.That(ssr.smoothnessFadeStart, Is.EqualTo(0.55f).Within(0.001f));
 			Assert.That(ssr.smoothnessFadeStart, Is.GreaterThan(ssr.minSmoothness));
@@ -270,11 +272,12 @@ namespace VisualPinball.Engine.Player.Hdrp.Tests
 
 		private static void AssertExpectedRaySteps(ScreenSpaceReflection ssr, int expectedSteps, string tierName)
 		{
+			Assert.That(ssr.quality.levelAndOverride.useOverride, Is.False, tierName);
 			var activeAsset = GraphicsSettings.currentRenderPipeline as HDRenderPipelineAsset;
-			if (activeAsset != null) {
-				Assert.That(activeAsset.currentPlatformRenderPipelineSettings.lightingQualitySettings.SSRMaxRaySteps[ssr.quality.value],
-					Is.EqualTo(expectedSteps), tierName);
-			}
+			Assert.That(activeAsset, Is.Not.Null, tierName);
+			var steps = activeAsset.currentPlatformRenderPipelineSettings.lightingQualitySettings.SSRMaxRaySteps;
+			Assert.That(ssr.quality.value, Is.InRange(0, steps.Length - 1), tierName);
+			Assert.That(steps[ssr.quality.value], Is.EqualTo(expectedSteps), tierName);
 			if (RenderPipelineManager.currentPipeline is HDRenderPipeline && RenderPipelineManager.pipelineSwitchCompleted) {
 				Assert.That(ssr.rayMaxIterations, Is.EqualTo(expectedSteps), tierName);
 			}
