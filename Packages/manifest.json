@@ -64,6 +64,7 @@
   },
   "testables": [
     "org.visualpinball.engine.unity",
+    "org.visualpinball.engine.unity.hdrp",
     "org.visualpinball.engine.pinup"
   ],
   "scopedRegistries": [
