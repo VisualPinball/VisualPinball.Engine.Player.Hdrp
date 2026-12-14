@@ -1,9 +1,11 @@
 // Visual Pinball Engine - HDRP Player
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
+using UnityEditor.Build.Profile;
 using UnityEditor.Build.Reporting;
 using UnityEditor.XR.Management;
 using UnityEngine;
@@ -71,10 +73,11 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 			if (DefaultQualityLevels().Contains(vr)) {
 				Fail($"The quality level '{VrQualityLevel}' is a platform's default: a monitor session must not start with the VR pipeline asset.");
 			}
+			CheckBuildProfileQuality();
 
 			// OpenXR ships its loader for Windows x64 only (the Xr assembly too): other Standalone builds go without it,
 			// or the package's build steps look for a loader library that isn't there
-			if (report.summary.platform != BuildTarget.StandaloneWindows64) {
+			if (report.summary.platform != BuildTarget.StandaloneWindows64 || !WindowsX64()) {
 				var loader = manager.activeLoaders[0];
 				if (manager.TryRemoveLoader(loader)) {
 					_strippedFrom = manager;
@@ -82,6 +85,9 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 					// a build that fails never reaches the postprocess step
 					EditorApplication.delayCall += RestoreWhenIdle;
 					Debug.Log($"VPE: no XR loader in this {report.summary.platform} build (OpenXR is Windows x64 only).");
+					// a batch build that failed quits the editor before the delayed call: the build script's end puts it back
+					VisualPinball.Engine.Player.Editor.PlayerBuild.Finished -= RestoreLoader;
+					VisualPinball.Engine.Player.Editor.PlayerBuild.Finished += RestoreLoader;
 				}
 			}
 		}
@@ -99,11 +105,12 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 		{
 			var manager = _strippedFrom;
 			var loader = _stripped;
-			_strippedFrom = null;
-			_stripped = null;
 			if (manager == null || loader == null) {
+				_strippedFrom = null;
+				_stripped = null;
 				return;
 			}
+			// what's pending stays until the loader is back and saved: the next build or the build script's end tries again
 			if (!manager.activeLoaders.Contains(loader) && !manager.TryAddLoader(loader)) {
 				Debug.LogError($"VPE: couldn't put the XR loader {loader.name} back into {AssetDatabase.GetAssetPath(manager)}. Add OpenXRLoaderNoPreInit to the Standalone loaders again.");
 				return;
@@ -111,6 +118,67 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 			// written back to disk, in case anything saved the list while the loader was out
 			EditorUtility.SetDirty(manager);
 			AssetDatabase.SaveAssetIfDirty(manager);
+			if (EditorUtility.IsDirty(manager)) {
+				Debug.LogError($"VPE: couldn't save {AssetDatabase.GetAssetPath(manager)} with the XR loader back in it. Save the project before quitting.");
+				return;
+			}
+			_strippedFrom = null;
+			_stripped = null;
+			VisualPinball.Engine.Player.Editor.PlayerBuild.Finished -= RestoreLoader;
+		}
+
+		// OpenXR's loader is x64 only: a Windows ARM64 build goes without it too. Read by name: the Windows build support's
+		// assembly isn't there in an editor without it (macOS, Linux), which can't build for Windows either.
+		private static bool WindowsX64()
+		{
+			var settings = System.Type.GetType("UnityEditor.WindowsStandalone.UserBuildSettings, UnityEditor.WindowsStandalone.Extensions");
+			var architecture = settings?.GetProperty("architecture", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+			return architecture == null || architecture.GetValue(null)?.ToString() == nameof(OSArchitecture.x64);
+		}
+
+		/// <summary>
+		/// A build profile can override the quality levels a build has and its default (Unity 6.5's build profiles): the
+		/// active one must keep the VR level and not start on it either.
+		/// </summary>
+		private static void CheckBuildProfileQuality()
+		{
+			var profile = BuildProfile.GetActiveBuildProfile();
+			if (profile == null) {
+				return;
+			}
+			// the overrides are a sub-asset of the profile (BuildProfileQualitySettings); none: the project's, checked above
+			var name = AssetDatabase.GetAssetPath(profile);
+			var quality = string.IsNullOrEmpty(name) ? null : AssetDatabase.LoadAllAssetsAtPath(name)
+				.FirstOrDefault(asset => asset != null && asset.GetType().Name == "BuildProfileQualitySettings");
+			if (quality == null) {
+				var reference = new SerializedObject(profile).FindProperty("m_QualitySettings");
+				quality = reference is { propertyType: SerializedPropertyType.ObjectReference } ? reference.objectReferenceValue : null;
+			}
+			if (quality == null) {
+				return;
+			}
+			var serialized = new SerializedObject(quality);
+			var levels = serialized.FindProperty("m_QualityLevels");
+			var fallback = serialized.FindProperty("m_DefaultQualityLevel");
+			if (levels == null && fallback == null) {
+				Debug.LogWarning($"VPE: the quality overrides of the build profile {name} can't be read; only the project's quality settings were checked.");
+				return;
+			}
+			if (levels is { isArray: true } && levels.arraySize > 0) {
+				var names = new List<string>();
+				for (var i = 0; i < levels.arraySize; i++) {
+					var level = levels.GetArrayElementAtIndex(i);
+					if (level.propertyType == SerializedPropertyType.String) {
+						names.Add(level.stringValue);
+					}
+				}
+				if (names.Count > 0 && !names.Contains(VrQualityLevel)) {
+					Fail($"The build profile {name} leaves out the quality level '{VrQualityLevel}': the player selects it when it starts in VR.");
+				}
+			}
+			if (fallback is { propertyType: SerializedPropertyType.String } && fallback.stringValue == VrQualityLevel) {
+				Fail($"The build profile {name} starts on the quality level '{VrQualityLevel}': a monitor session must not start with the VR pipeline asset.");
+			}
 		}
 
 		// the per-platform default quality levels, from the project settings
