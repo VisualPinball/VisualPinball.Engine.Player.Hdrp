@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -32,6 +33,9 @@ namespace VisualPinball.Unity
 	/// volume of its own overrides the HDRI sky's cubemap, and nothing else, so its rotation and intensity
 	/// still come from the scene, and the player's sky intensity (<c>HdrpEnvironmentApplier</c>, a volume
 	/// above this one) still applies.
+	///
+	/// The maps are VR's environment rooms too (<see cref="EnvironmentMaps.RegisterMaps"/>), with the exposure and the
+	/// rotation the scene's and the table's volumes give the sky.
 	/// </remarks>
 	[DisallowMultipleComponent]
 	public sealed class HdrpEnvironmentSetup : MonoBehaviour
@@ -45,10 +49,15 @@ namespace VisualPinball.Unity
 		[Tooltip("Active HDRI: index into the Hdris list above. Set it to the one the scene's sky starts with; the sky isn't touched until it changes.")]
 		[SerializeField] private int index;
 
+		// the desktop's sky when it can't be read from the volumes: the scene's (VPESky), as its HDRI sky has it
+		private const float FallbackExposureEv = 6.04f;
+		private const float FallbackHdriRotation = 92f;
+
 		private int _lastApplied;
 		private Volume _volume;
 		private VolumeProfile _profile;
 		private HDRISky _sky;
+		private VolumeStack _stack; // to read the sky as the scene and the table set it
 
 		private void Awake() => _lastApplied = index;
 
@@ -57,9 +66,96 @@ namespace VisualPinball.Unity
 			if (hdris != null && hdris.Length > 1) {
 				EnvironmentMaps.Register(Next);
 			}
+			if (hdris != null && hdris.Length > 0) {
+				EnvironmentMaps.RegisterMaps(Maps, CurrentMap);
+			}
 		}
 
-		private void OnDisable() => EnvironmentMaps.Unregister(Next);
+		private void OnDisable()
+		{
+			EnvironmentMaps.Unregister(Next);
+			EnvironmentMaps.UnregisterMaps(Maps);
+		}
+
+		// the maps as the desktop's sky shows them: they all share the scene's exposure and rotation
+		private IReadOnlyList<EnvironmentMap> Maps()
+		{
+			var (exposureEv, rotation) = SceneSky();
+			var maps = new List<EnvironmentMap>(hdris.Length);
+			foreach (var hdri in hdris) {
+				if (hdri != null) {
+					maps.Add(new EnvironmentMap(hdri.name, hdri, exposureEv, rotation));
+				}
+			}
+			return maps;
+		}
+
+		// where the shown map is among those Maps lists, -1 when it's none
+		private int CurrentMap()
+		{
+			if (hdris == null || index < 0 || index >= hdris.Length || hdris[index] == null) {
+				return -1;
+			}
+			var position = 0;
+			for (var i = 0; i < index; i++) {
+				if (hdris[i] != null) {
+					position++;
+				}
+			}
+			return position;
+		}
+
+		// The sky's exposure (stops, as a room's sky takes it) and rotation (a room's turns the other way round), as
+		// the scene's and a table's volumes blend them for the game camera. The player's own volumes (this one's, the
+		// sky intensity's and a room's, all at or above VolumePriority) are left out, so neither a room nor the
+		// desktop's environment intensity is read back.
+		private (float ExposureEv, float Rotation) SceneSky()
+		{
+			var manager = VolumeManager.instance;
+			if (manager == null || !manager.isInitialized) {
+				return (FallbackExposureEv, RoomRotation(FallbackHdriRotation));
+			}
+			// a change of the quality level replaces the pipeline, which disposes the stacks made before
+			if (_stack == null || !_stack.isValid) {
+				_stack = manager.CreateStack();
+			}
+			var camera = VpeGraphics.TargetCamera;
+			var data = camera != null ? camera.GetComponent<HDAdditionalCameraData>() : null;
+			var anchor = data != null && data.volumeAnchorOverride != null ? data.volumeAnchorOverride : camera != null ? camera.transform : null;
+			var mask = data != null ? (int)data.volumeLayerMask : ~0;
+			var ours = new List<Volume>();
+			foreach (var volume in FindObjectsByType<Volume>(FindObjectsInactive.Exclude)) {
+				if (volume.enabled && volume.priority >= VolumePriority) {
+					ours.Add(volume);
+				}
+			}
+			try {
+				foreach (var volume in ours) {
+					volume.enabled = false;
+				}
+				manager.Update(_stack, anchor, (LayerMask)mask);
+			} finally {
+				foreach (var volume in ours) {
+					if (volume != null) {
+						volume.enabled = true;
+					}
+				}
+			}
+			var environment = _stack.GetComponent<VisualEnvironment>();
+			var sky = environment != null && (SkyType)environment.skyType.value == SkyType.HDRI ? _stack.GetComponent<HDRISky>() : null;
+			if (sky == null) {
+				return (FallbackExposureEv, RoomRotation(FallbackHdriRotation));
+			}
+			var exposureEv = sky.skyIntensityMode.value switch {
+				SkyIntensityMode.Multiplier => Mathf.Log(Mathf.Max(sky.multiplier.value, 1e-6f), 2f),
+				SkyIntensityMode.Lux => Mathf.Log(Mathf.Max(sky.desiredLuxValue.value / Mathf.Max(sky.upperHemisphereLuxValue.value, 1e-6f), 1e-6f), 2f),
+				_ => sky.exposure.value,
+			};
+			return (exposureEv, RoomRotation(sky.rotation.value));
+		}
+
+		// HDRP turns its sky the other way round than a room's sky turns
+		private static float RoomRotation(float hdriRotation) => Mathf.Repeat(-hdriRotation, 360f);
 
 		private void Update()
 		{
@@ -115,6 +211,10 @@ namespace VisualPinball.Unity
 
 		private void OnDestroy()
 		{
+			if (_stack != null && _stack.isValid && VolumeManager.instance != null && VolumeManager.instance.isInitialized) {
+				VolumeManager.instance.DestroyStack(_stack);
+			}
+			_stack = null;
 			if (_sky != null) {
 				Destroy(_sky);
 			}
