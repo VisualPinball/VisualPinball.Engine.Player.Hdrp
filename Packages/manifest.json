@@ -60,7 +60,9 @@
     "com.unity.modules.vehicles": "1.0.0",
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
-    "com.unity.modules.xr": "1.0.0"
+    "com.unity.modules.xr": "1.0.0",
+    "com.unity.xr.management": "4.5.4",
+    "com.unity.xr.openxr": "1.17.1"
   },
   "testables": [
     "org.visualpinball.engine.unity",
