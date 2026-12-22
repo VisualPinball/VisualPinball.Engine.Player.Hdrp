@@ -24,6 +24,7 @@
 #
 # Secrets of the calling repository (passed with "secrets: inherit"):
 #   VPE_CHECKOUT_TOKEN   token that can read the private repositories in Installer~/ci/sources.json
+#   VPE_KIKI_READ_KEY    read-only SSH deploy key for VisualPinball.Engine.Kiki
 #   VPE_RELEASE_TOKEN    token that can write to the private Player repository's releases and start its
 #                        notes workflow
 #   UNITY_USERNAME       Unity ID (a dedicated account without 2FA) with a Personal licence
@@ -249,6 +250,27 @@ jobs:
       - name: Enable long paths in Git
         shell: bash
         run: git config --global core.longpaths true
+
+      - name: Read the Kiki ref
+        id: kiki
+        run: |
+          $sources = Get-Content "$env:INSTALLER/ci/sources.json" -Raw | ConvertFrom-Json
+          $kiki = $sources.repositories | Where-Object { $_.repo -eq 'VisualPinball/VisualPinball.Engine.Kiki' -and $_.products -contains $env:VPE_PRODUCT }
+          if ($kiki) {
+            git check-ref-format --allow-onelevel $kiki.ref
+            if ($LASTEXITCODE -ne 0) { throw 'Invalid VPE.Kiki ref in sources.json.' }
+            "ref=$($kiki.ref)" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Check out VPE.Kiki
+        if: steps.kiki.outputs.ref != ''
+        uses: actions/checkout@v4
+        with:
+          repository: VisualPinball/VisualPinball.Engine.Kiki
+          ref: ${{ steps.kiki.outputs.ref }}
+          path: VisualPinball.Engine.Kiki
+          ssh-key: ${{ secrets.VPE_KIKI_READ_KEY }}
+          persist-credentials: false
 
       - name: Check out the dependencies
         env:
