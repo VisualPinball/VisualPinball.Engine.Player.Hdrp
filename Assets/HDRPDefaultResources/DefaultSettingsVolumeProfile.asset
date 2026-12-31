@@ -902,6 +902,61 @@ MonoBehaviour:
   opacity:
     m_OverrideState: 1
     m_Value: 1
+--- !u!114 &-4000468887638441901
+MonoBehaviour:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 04cdfb26f164a61498336e223f50ba81, type: 3}
+  m_Name: RoomBackdropSky
+  m_EditorClassIdentifier: VisualPinball.Engine.Unity.Hdrp::VisualPinball.Engine.Unity.Hdrp.RoomBackdropSky
+  active: 1
+  rotation:
+    m_OverrideState: 1
+    m_Value: 0
+  skyIntensityMode:
+    m_OverrideState: 1
+    m_Value: 0
+  exposure:
+    m_OverrideState: 1
+    m_Value: 0
+  multiplier:
+    m_OverrideState: 1
+    m_Value: 1
+  upperHemisphereLuxValue:
+    m_OverrideState: 1
+    m_Value: 1
+  upperHemisphereLuxColor:
+    m_OverrideState: 1
+    m_Value: {x: 0, y: 0, z: 0}
+  desiredLuxValue:
+    m_OverrideState: 1
+    m_Value: 20000
+  updateMode:
+    m_OverrideState: 1
+    m_Value: 0
+  updatePeriod:
+    m_OverrideState: 1
+    m_Value: 0
+  includeSunInBaking:
+    m_OverrideState: 1
+    m_Value: 0
+  lighting:
+    m_OverrideState: 1
+    m_Value: {fileID: 0}
+  backdrop:
+    m_OverrideState: 1
+    m_Value: {fileID: 0}
+  backdropExposure:
+    m_OverrideState: 1
+    m_Value: 0
+  backdropRotation:
+    m_OverrideState: 1
+    m_Value: 0
 --- !u!114 &-3973702014791609361
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -1267,6 +1322,7 @@ MonoBehaviour:
   - {fileID: -8189053523924793846}
   - {fileID: -6587307825988558203}
   - {fileID: 6082371633290229446}
+  - {fileID: -4000468887638441901}
 --- !u!114 &344609789714184040
 MonoBehaviour:
   m_ObjectHideFlags: 3
