@@ -73,15 +73,14 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 			if (DefaultQualityLevels().Contains(vr)) {
 				Fail($"The quality level '{VrQualityLevel}' is a platform's default: a monitor session must not start with the VR pipeline asset.");
 			}
-			CheckBuildProfileQuality();
+			if (!CheckBuildProfileQuality() && !QualitySettings.IsPlatformIncluded(nameof(BuildTargetGroup.Standalone), vr)) {
+				Fail($"The quality level '{VrQualityLevel}' is excluded from Standalone builds: the player selects it when it starts in VR.");
+			}
 
 			// OpenXR ships its loader for Windows x64 only (the Xr assembly too): other Standalone builds go without it,
 			// or the package's build steps look for a loader library that isn't there
 			if (report.summary.platform != BuildTarget.StandaloneWindows64 || !WindowsX64()) {
-				var loader = manager.activeLoaders[0];
-				if (manager.TryRemoveLoader(loader)) {
-					_strippedFrom = manager;
-					_stripped = loader;
+				if (StripLoader(manager)) {
 					// a build that fails never reaches the postprocess step
 					EditorApplication.delayCall += RestoreWhenIdle;
 					Debug.Log($"VPE: no XR loader in this {report.summary.platform} build (OpenXR is Windows x64 only).");
@@ -90,6 +89,18 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 					VisualPinball.Engine.Player.Editor.PlayerBuild.Finished += RestoreLoader;
 				}
 			}
+		}
+
+		// takes the manager's one loader out until RestoreLoader
+		internal static bool StripLoader(XRManagerSettings manager)
+		{
+			var loader = manager.activeLoaders[0];
+			if (!manager.TryRemoveLoader(loader)) {
+				return false;
+			}
+			_strippedFrom = manager;
+			_stripped = loader;
+			return true;
 		}
 
 		private static void RestoreWhenIdle()
@@ -140,11 +151,12 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 		/// A build profile can override the quality levels a build has and its default (Unity 6.5's build profiles): the
 		/// active one must keep the VR level and not start on it either.
 		/// </summary>
-		private static void CheckBuildProfileQuality()
+		/// <returns>Whether the profile decides which levels a build has, instead of the project's settings.</returns>
+		private static bool CheckBuildProfileQuality()
 		{
 			var profile = BuildProfile.GetActiveBuildProfile();
 			if (profile == null) {
-				return;
+				return false;
 			}
 			// the overrides are a sub-asset of the profile (BuildProfileQualitySettings); none: the project's, checked above
 			var name = AssetDatabase.GetAssetPath(profile);
@@ -155,15 +167,16 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 				quality = reference is { propertyType: SerializedPropertyType.ObjectReference } ? reference.objectReferenceValue : null;
 			}
 			if (quality == null) {
-				return;
+				return false;
 			}
 			var serialized = new SerializedObject(quality);
 			var levels = serialized.FindProperty("m_QualityLevels");
 			var fallback = serialized.FindProperty("m_DefaultQualityLevel");
 			if (levels == null && fallback == null) {
 				Debug.LogWarning($"VPE: the quality overrides of the build profile {name} can't be read; only the project's quality settings were checked.");
-				return;
+				return false;
 			}
+			var overridden = false;
 			if (levels is { isArray: true } && levels.arraySize > 0) {
 				var names = new List<string>();
 				for (var i = 0; i < levels.arraySize; i++) {
@@ -172,13 +185,15 @@ namespace VisualPinball.Engine.Player.Hdrp.Editor
 						names.Add(level.stringValue);
 					}
 				}
-				if (names.Count > 0 && !names.Contains(VrQualityLevel)) {
+				overridden = names.Count > 0;
+				if (overridden && !names.Contains(VrQualityLevel)) {
 					Fail($"The build profile {name} leaves out the quality level '{VrQualityLevel}': the player selects it when it starts in VR.");
 				}
 			}
 			if (fallback is { propertyType: SerializedPropertyType.String } && fallback.stringValue == VrQualityLevel) {
 				Fail($"The build profile {name} starts on the quality level '{VrQualityLevel}': a monitor session must not start with the VR pipeline asset.");
 			}
+			return overridden;
 		}
 
 		// the per-platform default quality levels, from the project settings

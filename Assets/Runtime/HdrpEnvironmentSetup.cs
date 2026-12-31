@@ -54,12 +54,14 @@ namespace VisualPinball.Unity
 		private const float FallbackHdriRotation = 92f;
 
 		private int _lastApplied;
+		// the index of the one last shown: an empty slot leaves it
+		private int _shown;
 		private Volume _volume;
 		private VolumeProfile _profile;
 		private HDRISky _sky;
 		private VolumeStack _stack; // to read the sky as the scene and the table set it
 
-		private void Awake() => _lastApplied = index;
+		private void Awake() => _lastApplied = _shown = index;
 
 		private void OnEnable()
 		{
@@ -93,11 +95,11 @@ namespace VisualPinball.Unity
 		// where the shown map is among those Maps lists, -1 when it's none
 		private int CurrentMap()
 		{
-			if (hdris == null || index < 0 || index >= hdris.Length || hdris[index] == null) {
+			if (hdris == null || _shown < 0 || _shown >= hdris.Length || hdris[_shown] == null) {
 				return -1;
 			}
 			var position = 0;
-			for (var i = 0; i < index; i++) {
+			for (var i = 0; i < _shown; i++) {
 				if (hdris[i] != null) {
 					position++;
 				}
@@ -182,6 +184,7 @@ namespace VisualPinball.Unity
 			}
 			EnsureVolume();
 			_sky.hdriSky.Override(chosen);
+			_shown = index;
 			Debug.Log($"HdrpEnvironmentSetup: HDRI [{index}] = {chosen.name}");
 		}
 
